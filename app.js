@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.10.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -176,6 +176,17 @@ const plainText = text => (text || '').split('\n').map(l => l.replace(QUOTE_RE, 
 function readPref(key, fallback) {
   try { const v = localStorage.getItem('journal:' + key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
 }
+/* ----- 配色主题：记在这台设备的浏览器里（index.html 开头有一小段先套上，避免闪一下） ----- */
+const THEMES = [['paper', '纸面'], ['white', '白纸'], ['sepia', '旧书'], ['night', '夜晚'], ['auto', '跟随系统']];
+const darkMQ = window.matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const t = readPref('theme', 'paper');
+  document.documentElement.dataset.theme = t === 'auto' ? (darkMQ.matches ? 'night' : 'paper') : t;
+  const row = document.getElementById('theme-row');
+  if (row) row.innerHTML = '<span class="theme-label">配色</span>' + THEMES.map(([id, name]) => `<button type="button" data-theme-pick="${id}" aria-pressed="${id === t}">${name}</button>`).join('');
+}
+darkMQ.addEventListener('change', applyTheme);
+applyTheme();
 function writePref(key, value) {
   try { localStorage.setItem('journal:' + key, JSON.stringify(value)); } catch (e) { /* 无痕模式等情况下存不了，忽略 */ }
 }
@@ -517,7 +528,7 @@ function renderSide() {
   const tagBtn = t => {
     if (state.editTags) return `<li data-sort-kind="tag" data-sort-id="${t.id}"><button type="button" data-tagedit="${t.id}" title="点一下改名、删除或换分组；按住拖动排序">${esc(t.name)}<span class="n">（${counts.get(t.id) || 0}）</span></button></li>`;
     const on = state.tagSel.includes(t.id);
-    return `<li><button type="button" data-tag="${t.id}" aria-pressed="${on}" title="${on ? '再点一次取消' : '只看有这个标签的日记（可以多选）'}">${esc(t.name)}<span class="n">（${counts.get(t.id) || 0}）</span></button></li>`;
+    return `<li><button type="button" data-tag="${t.id}" aria-pressed="${on}" title="${on ? '再点一次取消' : '只看有这个标签的日记'}">${esc(t.name)}<span class="n">（${counts.get(t.id) || 0}）</span></button></li>`;
   };
   const cloud = (gid, items) => `<ul class="nav cloud"${state.editTags ? ` data-sort-zone="tag" data-zone-id="${gid}"` : ''}>${items.map(tagBtn).join('')}${state.editTags && !items.length ? '<li class="sort-tail"><span class="muted">拖标签到这里</span></li>' : ''}</ul>`;
   if (!tags.length) list.innerHTML = '<li><p class="muted">在正文里写 #标签，就会出现在这里。</p></li>';
@@ -975,7 +986,7 @@ function renderDList() {
   if (phone && state.dopen && sel) { $('#timeline').innerHTML = annDetailHTML(sel); return; }
   state.dopen = false;
   // 分类：可以多选；电脑上按住拖动、手机上长按拖动可以排序
-  const chips = groups.length ? `<div class="chips" role="group" aria-label="分类（可以多选）" data-sort-zone="dgroup" data-zone-id="">
+  const chips = groups.length ? `<div class="chips" role="group" aria-label="分类" data-sort-zone="dgroup" data-zone-id="">
     <button type="button" data-dgroup="" aria-pressed="${!state.dgroups.length}">全部</button>
     ${groups.map(g => `<button type="button" data-dgroup="${esc(g)}" data-sort-kind="dgroup" data-sort-id="${esc(g)}" aria-pressed="${state.dgroups.includes(g)}" title="可以多选；按住拖动排序">${esc(g)}</button>`).join('')}</div>` : '';
   const selId = phone ? null : state.dsel;
@@ -1264,7 +1275,7 @@ function openAnnEditor(a, isNew) {
   state.dEditing = { kind: 'ann', a: { ...a, entries: [...sel] }, isNew, flagsTouched: !isNew, sel, lkDay: a.date, lkDayTouched: false };
   $('#editor').innerHTML = `<div class="dialog ann-form" role="dialog" aria-modal="true" aria-label="${isNew ? '记一个日子' : '编辑日子'}">
     <div class="af-top">
-      <label class="sr-only" for="af-emoji">图标（一个 emoji）</label>
+      <label class="sr-only" for="af-emoji">图标</label>
       <input id="af-emoji" class="af-emoji" value="${esc(a.emoji)}" placeholder="☺" autocomplete="off">
       <label class="sr-only" for="af-title">内容</label>
       <textarea id="af-title" class="af-title" rows="1" placeholder="发生了什么？可以写好几行">${esc(a.title)}</textarea>
@@ -1272,19 +1283,19 @@ function openAnnEditor(a, isNew) {
     <div class="af-picks" role="group" aria-label="常用图标">${EMOJI_PICKS.map(e => `<button type="button" data-pick="${e}">${e}</button>`).join('')}</div>
     <label class="dialog-label" for="af-date">日期</label>
     <input type="date" id="af-date" class="dialog-input" value="${esc(a.date)}">
-    <label class="dialog-label" for="af-group">分类（可以不填）</label>
+    <label class="dialog-label" for="af-group">分类</label>
     <input id="af-group" class="dialog-input" list="af-groups" value="${esc(a.group)}" placeholder="比如：英国、攀岩、DDL" autocomplete="off">
     <datalist id="af-groups">${dayGroups().map(g => `<option value="${esc(g)}">`).join('')}</datalist>
-    <label class="af-check"><input type="checkbox" id="af-repeat" ${a.repeat === 'yearly' ? 'checked' : ''}> 每年重复（生日、周年纪念）</label>
+    <label class="af-check"><input type="checkbox" id="af-repeat" ${a.repeat === 'yearly' ? 'checked' : ''}> 每年重复</label>
     <div class="af-flags" role="group" aria-label="标记">
       <label class="af-check"><input type="checkbox" id="af-countdown" ${a.countdown ? 'checked' : ''}> 倒数日</label>
       <label class="af-check"><input type="checkbox" id="af-memorial" ${a.memorial ? 'checked' : ''}> 纪念日</label>
       <label class="af-check"><input type="checkbox" id="af-life" ${a.life ? 'checked' : ''}> 放进人生足迹</label>
     </div>
     <p class="af-hint">倒数日、纪念日会出现在“今日”页。</p>
-    <label class="dialog-label" for="af-remind">提醒（打开网站时先看到）</label>
+    <label class="dialog-label" for="af-remind">提醒</label>
     ${remindSelect('af-remind', a.remind)}
-    <label class="dialog-label" for="af-note">备注（可以不写）</label>
+    <label class="dialog-label" for="af-note">备注</label>
     <textarea id="af-note" class="dialog-input af-note" rows="2">${esc(a.note)}</textarea>
     <div class="af-links" id="af-links"></div>
     <div class="row">${isNew ? '' : '<button type="button" class="text-btn danger" id="af-del">删除</button>'}<span class="grow"></span>
@@ -1374,7 +1385,7 @@ function renderAnnLinks() {
   const others = [...ed.sel].map(id => state.entries.find(e => e.id === id)).filter(e => e && e.date.slice(0, 10) !== ed.lkDay).sort(byDate);
   const row = e => `<label class="lk-row"><input type="checkbox" data-lkentry="${e.id}" ${ed.sel.has(e.id) ? 'checked' : ''}>
     <span class="ann-main"><span class="ann-sub">${entryTime(e)}</span><span class="lk-title">${esc(entryLabel(e))}</span></span></label>`;
-  box.innerHTML = `<label class="dialog-label" for="lk-day">关联手记（勾选这一天的手记，也可以换一天看）</label>
+  box.innerHTML = `<label class="dialog-label" for="lk-day">关联手记</label>
     <input type="date" id="lk-day" class="dialog-input" value="${ed.lkDay}">
     <div class="lk-list">${dayList.length ? dayList.map(row).join('') : '<p class="muted">这一天没有手记。</p>'}</div>
     ${others.length ? `<p class="dialog-label lk-other">已关联的其他日子的手记</p><div class="lk-list">${others.map(row).join('')}</div>` : ''}`;
@@ -1610,12 +1621,12 @@ function renderEditor() {
         ${isNew ? '' : '<button type="button" class="text-btn danger" id="ed-del">删除</button>'}
         <button type="button" class="btn" id="ed-done" title="Esc 或 ⌘↵">完成</button>
       </div>
-      <div class="fmt-bar" role="toolbar" aria-label="正文格式（选中文字后点）">
+      <div class="fmt-bar" role="toolbar" aria-label="正文格式">
       <button type="button" data-fmt="**" title="粗体（⌘B）" aria-label="粗体"><b>B</b></button>
       <button type="button" data-fmt="*" title="斜体（⌘I）" aria-label="斜体"><i>I</i></button>
       <button type="button" data-fmt="++" title="下划线（⌘U）" aria-label="下划线"><u>U</u></button>
       <button type="button" data-fmt="~~" title="删除线" aria-label="删除线"><s>S</s></button>
-      <button type="button" data-fmt=">" title="引用：整行变成灰色" aria-label="引用">C</button>
+      <button type="button" data-fmt=">" title="引用：整行变成灰色" aria-label="引用">“C”</button>
     </div>
     </div>
     <label class="sr-only" for="ed-title">标题</label>
@@ -1633,7 +1644,7 @@ function renderEditor() {
         <label class="sr-only" for="ed-link-url">链接地址</label>
         <input id="ed-link-url" type="url" placeholder="粘贴链接，比如一首歌、一部电影" autocomplete="off">
         <label class="sr-only" for="ed-link-title">链接标题</label>
-        <input id="ed-link-title" placeholder="标题（不写会自动读取）" autocomplete="off">
+        <input id="ed-link-title" placeholder="标题" autocomplete="off">
         <button type="button" class="btn ghost small" id="ed-link-add">添加链接</button>
         <button type="button" class="text-btn" id="ed-link-cancel">取消</button>
       </div>
@@ -1989,7 +2000,7 @@ function tagDialog(tag) {
   const box = $('#confirm');
   box.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="tg-msg">
     <p id="tg-msg">标签 <span class="htag">#${esc(tag.name)}</span>，用在 ${n} 篇日记里。</p>
-    <label class="dialog-label" for="tg-name">改名（正文里的 #${esc(tag.name)} 会一起改）</label>
+    <label class="dialog-label" for="tg-name">改名</label>
     <input id="tg-name" class="dialog-input" value="${esc(tag.name)}" autocomplete="off">
     ${tagGroups().length ? `<label class="dialog-label" for="tg-group">分组</label>
     <select id="tg-group" class="dialog-input"><option value="">不分组</option>${tagGroups().map(g => `<option value="${g.id}" ${groupOfTag(tag) === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>` : ''}
@@ -2161,7 +2172,7 @@ async function exportData() {
 async function importData(file) {
   let data;
   try { data = JSON.parse(await file.text()); } catch (e) { toast('这个文件不是有效的备份文件', 4000); return; }
-  if (!data || data.app !== 'paper-journal' || !Array.isArray(data.entries)) { toast('这个文件不是一卷磁带（手记）的备份', 4000); return; }
+  if (!data || data.app !== 'paper-journal' || !Array.isArray(data.entries)) { toast('这个文件不是一卷磁带的备份', 4000); return; }
   const anns = Array.isArray(data.anniversaries) ? data.anniversaries : [];
   const ok = await askConfirm(`备份里有 ${data.entries.length} 篇日记${anns.length ? `、${anns.length} 条时间轴` : ''}。导入后会和现有内容合并，同一篇会被备份里的版本覆盖。`, '导入', false);
   if (!ok) return;
@@ -2351,6 +2362,7 @@ document.addEventListener('click', async ev => {
     state.section = 'journal'; goJournal(); state.view = 'timeline'; state.day = k; state.calMonth = k.slice(0, 7);
     render(); scrollTop(); return;
   }
+  if (t.matches('[data-theme-pick]')) { writePref('theme', t.dataset.themePick); applyTheme(); return; }
   if (t.id === 'cal-emoji') { state.calEmoji = !state.calEmoji; writePref('calEmoji', state.calEmoji); renderCalendar(); return; }
 
   // 阅读页
