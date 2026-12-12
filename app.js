@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.8.0';
+const APP_VERSION = '0.9.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -453,11 +453,11 @@ function renderCalendar() {
   cells += '<span></span>'.repeat(lead);
   for (let d = 1; d <= daysIn; d++) {
     const k = `${y}-${pad(m)}-${pad(d)}`;
-    const cls = ['cal-day', has.has(k) && 'has', k === today && 'today', k === sel && 'sel', k > today && 'dim'].filter(Boolean).join(' ');
+    const cls = ['cal-day', has.has(k) && 'has', k === today && 'is-today', k === sel && 'sel', k > today && 'dim'].filter(Boolean).join(' ');
     const ev = (emo.get(k) || []).find(a => a.emoji);
     cells += `<button type="button" class="${cls}${ev ? ' emo' : ''}" data-day="${k}" aria-label="${m}月${d}日${has.has(k) ? '，有日记' : ''}${ev ? '，' + esc(annName(ev)) : ''}"${ev ? ` title="${esc(annName(ev))}"` : ''}>${ev ? esc(ev.emoji) : d}</button>`;
   }
-  $('#mini-cal').innerHTML = `<div class="cal-head"><button type="button" data-cal="-1" aria-label="上个月">‹</button><span>${y} · ${MONTH_CN[m - 1]}</span><button type="button" data-cal="1" aria-label="下个月">›</button></div><div class="cal-grid">${cells}</div><button type="button" class="link-btn cal-emoji-toggle" id="cal-emoji">${state.calEmoji ? '隐藏' : '显示'}时间轴 emoji</button>`;
+  $('#mini-cal').innerHTML = `<div class="cal-head"><button type="button" data-cal="-1" aria-label="上个月">‹</button><span>${y} · ${MONTH_CN[m - 1]}</span><button type="button" data-cal="1" aria-label="下个月">›</button></div><div class="cal-grid">${cells}</div><button type="button" class="link-btn cal-emoji-toggle" id="cal-emoji">${state.calEmoji ? '隐藏' : '显示'} emoji</button>`;
 }
 
 function renderSide() {
@@ -922,10 +922,11 @@ function annEntriesHTML(a) {
   if (a.birthday) return '';
   const linked = (a.entries || []).map(id => state.entries.find(e => e.id === id)).filter(Boolean).sort((x, y) => x.date.localeCompare(y.date));
   const sameDay = state.entries.filter(e => e.date.slice(0, 10) === a.date && !(a.entries || []).includes(e.id)).length;
+  if (!linked.length && !sameDay) return '';
   return `<section class="d-entries">
-    <div class="td-row"><p class="d-label">关联手记</p><button type="button" class="text-btn" id="ann-link">${linked.length ? '修改' : '＋ 关联手记'}</button></div>
+    <p class="d-label">关联手记</p>
     ${linked.map(e => `<button type="button" class="d-entry" data-openentry="${e.id}"><span class="ann-sub">${entryTime(e)}</span><span class="td-title">${esc(entryLabel(e))}</span></button>`).join('')}
-    ${linked.length ? '' : `<p class="muted">${sameDay ? `这天写了 ${sameDay} 篇手记，可以关联起来。` : '还没有关联手记。'}</p>`}
+    ${linked.length ? '' : `<p class="muted">这天写了 ${sameDay} 篇手记，点“编辑”可以关联起来。</p>`}
   </section>`;
 }
 function annDetailHTML(a) {
@@ -1181,7 +1182,7 @@ function renderDaysSideCal() {
     const k = `${ym}-${pad(d)}`, list = evs.get(k) || [];
     const ev = list.find(a => a.emoji);
     const selDay = state.dview === 'list' && state.dsel && (annById(state.dsel) || {}).date;
-    const cls = ['cal-day', k === today && 'today', k === selDay && 'sel', ev && 'emo', list.length && !ev && 'has', list.length > 1 && 'more'].filter(Boolean).join(' ');
+    const cls = ['cal-day', k === today && 'is-today', k === selDay && 'sel', ev && 'emo', list.length && !ev && 'has', list.length > 1 && 'more'].filter(Boolean).join(' ');
     const names = list.map(annName).join('、');
     cells += `<button type="button" class="${cls}" ${list.length ? `data-dgo="${list[0].id}" title="${esc(names)}"` : 'tabindex="-1"'} aria-label="${m}月${d}日${names ? '：' + esc(names) : ''}">${ev ? esc(ev.emoji) : d}</button>`;
   }
@@ -1197,7 +1198,7 @@ function renderDCal() {
   for (let d = 1; d <= daysIn; d++) {
     const k = `${ym}-${pad(d)}`, list = evs.get(k) || [];
     const first = list[0];
-    const cls = ['ec-day', k === today && 'today', k === state.dcalDay && 'sel', list.length && !(first && first.emoji) && 'has'].filter(Boolean).join(' ');
+    const cls = ['ec-day', k === today && 'is-today', k === state.dcalDay && 'sel', list.length && !(first && first.emoji) && 'has'].filter(Boolean).join(' ');
     const label = list.length ? `${m}月${d}日：${list.map(annName).join('、')}` : `${m}月${d}日`;
     cells += `<button type="button" class="${cls}" data-dday="${k}" aria-label="${esc(label)}">
       ${first && first.emoji ? `<span class="ec-emoji">${esc(first.emoji)}</span>` : `<span class="ec-num">${d}</span>`}${list.length > 1 ? '<i class="ec-more" aria-hidden="true"></i>' : ''}</button>`;
@@ -1259,7 +1260,8 @@ const remindSelect = (id, v) => `<select id="${id}" class="dialog-input">${REMIN
 function openAnnEditor(a, isNew) {
   if (a.birthday) return openLifeSettings();
   closeMPanel();
-  state.dEditing = { kind: 'ann', a: { ...a }, isNew, flagsTouched: !isNew };
+  const sel = new Set((a.entries || []).filter(id => state.entries.some(e => e.id === id)));
+  state.dEditing = { kind: 'ann', a: { ...a, entries: [...sel] }, isNew, flagsTouched: !isNew, sel, lkDay: a.date, lkDayTouched: false };
   $('#editor').innerHTML = `<div class="dialog ann-form" role="dialog" aria-modal="true" aria-label="${isNew ? '记一个日子' : '编辑日子'}">
     <div class="af-top">
       <label class="sr-only" for="af-emoji">图标（一个 emoji）</label>
@@ -1284,9 +1286,11 @@ function openAnnEditor(a, isNew) {
     ${remindSelect('af-remind', a.remind)}
     <label class="dialog-label" for="af-note">备注（可以不写）</label>
     <textarea id="af-note" class="dialog-input af-note" rows="2">${esc(a.note)}</textarea>
+    <div class="af-links" id="af-links"></div>
     <div class="row">${isNew ? '' : '<button type="button" class="text-btn danger" id="af-del">删除</button>'}<span class="grow"></span>
       <button type="button" class="btn ghost" id="af-cancel">取消</button><button type="button" class="btn" id="af-save" title="⌘↵">保存</button></div>
   </div>`;
+  renderAnnLinks();
   $('#editor').hidden = false;
   fitAnnTitle();
   $('#af-title').focus();
@@ -1312,15 +1316,16 @@ function readAnnForm() {
     life: $('#af-life').checked,
     remind: r === '' ? null : Number(r),
     note: $('#af-note').value.trim(),
+    entries: [...state.dEditing.sel],
   };
 }
 function annDirty() {
   const ed = state.dEditing;
   if (!ed) return false;
-  if (ed.kind === 'links') return ed.changed;
   if (ed.kind !== 'ann') return false;
   const now = readAnnForm();
-  return ['emoji', 'title', 'date', 'group', 'repeat', 'countdown', 'memorial', 'life', 'remind', 'note'].some(k => now[k] !== ed.a[k]);
+  return ['emoji', 'title', 'date', 'group', 'repeat', 'countdown', 'memorial', 'life', 'remind', 'note'].some(k => now[k] !== ed.a[k])
+    || now.entries.length !== ed.a.entries.length || now.entries.some(id => !ed.a.entries.includes(id));
 }
 function closeAnnEditor() { state.dEditing = null; $('#editor').hidden = true; $('#editor').innerHTML = ''; }
 async function cancelAnnEditor() {
@@ -1359,39 +1364,20 @@ async function deleteAnn() {
   toast('已删除');
 }
 
-/* ----- 关联手记：选哪几篇手记和这个日子放在一起 ----- */
-function openLinkDialog(a) {
-  closeMPanel();
-  state.dEditing = { kind: 'links', a, sel: new Set((a.entries || []).filter(id => state.entries.some(e => e.id === id))), day: a.date, changed: false };
-  renderLinkDialog();
-  $('#editor').hidden = false;
-}
-function renderLinkDialog() {
-  const ed = state.dEditing;
+/* ----- 关联手记：在“记一个日子 / 编辑日子”里勾选哪几篇手记和这个日子放在一起 ----- */
+// 默认看这个日子当天的手记，也可以换一天看；已勾选的其他日子的手记列在下面
+function renderAnnLinks() {
+  const ed = state.dEditing, box = $('#af-links');
+  if (!box) return;
   const byDate = (x, y) => x.date.localeCompare(y.date);
-  const dayList = state.entries.filter(e => e.date.slice(0, 10) === ed.day).sort(byDate);
-  const others = [...ed.sel].map(id => state.entries.find(e => e.id === id)).filter(e => e && e.date.slice(0, 10) !== ed.day).sort(byDate);
+  const dayList = state.entries.filter(e => e.date.slice(0, 10) === ed.lkDay).sort(byDate);
+  const others = [...ed.sel].map(id => state.entries.find(e => e.id === id)).filter(e => e && e.date.slice(0, 10) !== ed.lkDay).sort(byDate);
   const row = e => `<label class="lk-row"><input type="checkbox" data-lkentry="${e.id}" ${ed.sel.has(e.id) ? 'checked' : ''}>
     <span class="ann-main"><span class="ann-sub">${entryTime(e)}</span><span class="lk-title">${esc(entryLabel(e))}</span></span></label>`;
-  $('#editor').innerHTML = `<div class="dialog ann-form" role="dialog" aria-modal="true" aria-labelledby="lk-h">
-    <p id="lk-h" class="lk-h">勾选要和“${esc(annName(ed.a))}”关联的手记</p>
-    <label class="dialog-label" for="lk-day">看哪一天的手记</label>
-    <input type="date" id="lk-day" class="dialog-input" value="${ed.day}">
+  box.innerHTML = `<label class="dialog-label" for="lk-day">关联手记（勾选这一天的手记，也可以换一天看）</label>
+    <input type="date" id="lk-day" class="dialog-input" value="${ed.lkDay}">
     <div class="lk-list">${dayList.length ? dayList.map(row).join('') : '<p class="muted">这一天没有手记。</p>'}</div>
-    ${others.length ? `<p class="dialog-label lk-other">已关联的其他日子</p><div class="lk-list">${others.map(row).join('')}</div>` : ''}
-    <div class="row"><span class="grow"></span><button type="button" class="btn ghost" id="af-cancel">取消</button><button type="button" class="btn" id="lk-save" title="⌘↵">保存</button></div>
-  </div>`;
-}
-async function saveLinks() {
-  const ed = state.dEditing;
-  const a = state.days.find(x => x.id === ed.a.id);
-  if (!a) return closeAnnEditor();
-  const next = { ...a, entries: [...ed.sel], updatedAt: new Date().toISOString() };
-  $('#lk-save').disabled = true;
-  try { await Store.put('anniversaries', next); } catch (err) { $('#lk-save').disabled = false; toast('没能保存，可能是网络断了。', 5000); return; }
-  state.days[state.days.indexOf(a)] = next;
-  closeAnnEditor();
-  render();
+    ${others.length ? `<p class="dialog-label lk-other">已关联的其他日子的手记</p><div class="lk-list">${others.map(row).join('')}</div>` : ''}`;
 }
 
 /* ----- 提醒：到了提醒的日子，打开网站先看到 ----- */
@@ -1600,7 +1586,8 @@ function newEntry(date) {
 function openEditor(entry, isNew, fromReader = false) {
   closeMPanel();
   if (!fromReader) state.reading = null;
-  state.editing = { e: JSON.parse(JSON.stringify(entry)), isNew, fromReader, added: [], removed: [], addedMedia: [], removedMedia: [], hash: null, sug: [] };
+  const anns = state.days.filter(a => (a.entries || []).includes(entry.id)).map(a => a.id);
+  state.editing = { e: JSON.parse(JSON.stringify(entry)), isNew, fromReader, added: [], removed: [], addedMedia: [], removedMedia: [], hash: null, sug: [], anns, annsOrig: [...anns] };
   renderEditor();
   $('#editor').hidden = false;
   (isNew || fromReader ? $('#ed-body') : $('#ed-title')).focus({ preventScroll: true });
@@ -1628,7 +1615,7 @@ function renderEditor() {
       <button type="button" data-fmt="*" title="斜体（⌘I）" aria-label="斜体"><i>I</i></button>
       <button type="button" data-fmt="++" title="下划线（⌘U）" aria-label="下划线"><u>U</u></button>
       <button type="button" data-fmt="~~" title="删除线" aria-label="删除线"><s>S</s></button>
-      <button type="button" data-fmt=">" title="引用：整行变成灰色" aria-label="引用">“ 引用</button>
+      <button type="button" data-fmt=">" title="引用：整行变成灰色" aria-label="引用">C</button>
     </div>
     </div>
     <label class="sr-only" for="ed-title">标题</label>
@@ -1641,6 +1628,7 @@ function renderEditor() {
       <div class="ed-photos" id="ed-photos"></div>
       <div class="audio-list" id="ed-audios"></div>
       <div class="link-list" id="ed-links"></div>
+      <div class="ed-anns" id="ed-anns"></div>
       <div class="link-form" id="ed-link-form" hidden>
         <label class="sr-only" for="ed-link-url">链接地址</label>
         <input id="ed-link-url" type="url" placeholder="粘贴链接，比如一首歌、一部电影" autocomplete="off">
@@ -1649,12 +1637,14 @@ function renderEditor() {
         <button type="button" class="btn ghost small" id="ed-link-add">添加链接</button>
         <button type="button" class="text-btn" id="ed-link-cancel">取消</button>
       </div>
+      <div class="link-form" id="ed-ann-form" hidden></div>
       <div class="add-menu" id="ed-add-menu">
         <button type="button" class="add-btn" id="ed-add" aria-expanded="false" aria-controls="ed-add-opts">＋ 添加</button>
         <span class="add-opts" id="ed-add-opts" hidden>
           <label class="add-opt" for="ed-file" id="add-photo" tabindex="0">照片</label>
           <label class="add-opt" for="ed-audio-file" id="add-audio" tabindex="0">录音</label>
           <button type="button" class="add-opt" id="add-link">链接</button>
+          <button type="button" class="add-opt" id="add-ann">时间轴</button>
         </span>
         <span class="add-status" id="ed-add-status" role="status"></span>
       </div>
@@ -1664,7 +1654,7 @@ function renderEditor() {
 
     <div class="sheet-foot"><span id="ed-words"></span><span>${e.updatedAt ? '上次修改 ' + fmtEdited(e.updatedAt) : '关闭时自动保存'}</span></div>
   </div>`;
-  renderEdPhotos(); renderEdAudios(); renderEdLinks(); updateWords();
+  renderEdPhotos(); renderEdAudios(); renderEdLinks(); renderEdAnns(); updateWords();
 }
 function renderEdPhotos() {
   const { e } = state.editing;
@@ -1679,6 +1669,44 @@ function renderEdAudios() {
 }
 function renderEdLinks() {
   $('#ed-links').innerHTML = linksHTML(state.editing.e.links, true);
+}
+// 关联的时间轴：存在日子那边（anniversary.entries），点“完成”时一起保存
+function renderEdAnns() {
+  const ed = state.editing;
+  const list = ed.anns.map(id => state.days.find(a => a.id === id)).filter(Boolean).sort((x, y) => x.date.localeCompare(y.date));
+  $('#ed-anns').innerHTML = list.length ? `<p class="dialog-label">关联的时间轴</p>${list.map(a => `<div class="ed-ann">${a.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(a.emoji)}</span>` : ''}
+    <span class="ann-main"><span class="lk-title">${esc(annName(a))}</span><span class="ann-sub">${fmtFull(a.date)}</span></span>
+    <button type="button" data-rmann="${a.id}" aria-label="取消关联“${esc(annName(a))}”">×</button></div>`).join('')}` : '';
+}
+// 选一个日子：这篇手记当天的排在前面，其他按日期从近到远
+function showAnnForm(open) {
+  const ed = state.editing, box = $('#ed-ann-form');
+  box.hidden = !open;
+  $('#ed-add-menu').hidden = open;
+  if (!open) { box.innerHTML = ''; return; }
+  setAddMenu(false);
+  const day = ed.e.date.slice(0, 10);
+  const pool = state.days.filter(a => !ed.anns.includes(a.id));
+  if (!pool.length) { box.innerHTML = '<span class="muted">时间轴上没有可以关联的日子了。</span><button type="button" class="text-btn" id="ed-ann-cancel">好的</button>'; return; }
+  const opt = a => `<option value="${a.id}">${esc((a.emoji ? a.emoji + ' ' : '') + annName(a).slice(0, 40))} · ${a.date}</option>`;
+  const same = pool.filter(a => a.date === day), rest = pool.filter(a => a.date !== day).sort((x, y) => y.date.localeCompare(x.date));
+  box.innerHTML = `<label class="sr-only" for="ed-ann-pick">选一个时间轴上的日子</label>
+    <select id="ed-ann-pick" class="ann-pick"><option value="">选一个时间轴上的日子……</option>
+      ${same.length ? `<optgroup label="这一天">${same.map(opt).join('')}</optgroup>` : ''}
+      ${rest.length ? `<optgroup label="${same.length ? '其他日子' : '全部'}">${rest.map(opt).join('')}</optgroup>` : ''}</select>
+    <button type="button" class="text-btn" id="ed-ann-cancel">取消</button>`;
+  $('#ed-ann-pick').focus();
+}
+// 把这篇手记的关联写回各个日子；返回 false 表示没存上
+async function saveEntryAnns(ed) {
+  const id = ed.e.id;
+  const changed = state.days.filter(a => (a.entries || []).includes(id) !== ed.anns.includes(a.id))
+    .map(a => ({ ...a, entries: ed.anns.includes(a.id) ? [...(a.entries || []), id] : (a.entries || []).filter(x => x !== id), updatedAt: new Date().toISOString() }));
+  if (!changed.length) return true;
+  try { await Store.putMany('anniversaries', changed); } catch (err) { return false; }
+  changed.forEach(n => { state.days[state.days.findIndex(d => d.id === n.id)] = n; });
+  ed.annsOrig = [...ed.anns];
+  return true;
 }
 function updateWords() {
   const { e } = state.editing;
@@ -1891,6 +1919,7 @@ async function saveEditor() {
     const i = state.entries.findIndex(x => x.id === e.id);
     if (i >= 0) state.entries[i] = e; else state.entries.push(e);
   }
+  if (!await saveEntryAnns(ed)) { toast('日记已保存，但关联的时间轴没能保存，可能是网络断了。联网后再点“完成”。', 6000); return; }
   closeEditor();
   render();             // 从阅读页进来的，会回到这篇的阅读页
   if (ed.isNew) toast('已保存');
@@ -2280,7 +2309,6 @@ document.addEventListener('click', async ev => {
     if (t.matches('[data-pick]')) { $('#af-emoji').value = t.dataset.pick; return; }
     if (t.id === 'af-save') return saveAnn();
     if (t.id === 'lf-save') return saveLife();
-    if (t.id === 'lk-save') return saveLinks();
     if (t.id === 'af-cancel') return cancelAnnEditor();
     if (t.id === 'af-del') return deleteAnn();
     return;
@@ -2304,7 +2332,6 @@ document.addEventListener('click', async ev => {
   if (t.id === 'toggle-marks') { state.dAllMarks = !state.dAllMarks; renderMain(); return; }
   if (t.id === 'life-settings') return openLifeSettings();
   if (t.matches('[data-lifeage]')) { state.lifeAge = +t.dataset.lifeage; renderMain(); return; }
-  if (t.id === 'ann-link') { const a = state.days.find(x => x.id === state.dsel); if (a) openLinkDialog(a); return; }
   if (t.matches('[data-openentry]')) {   // 从时间轴打开关联的手记；“← 返回”回到时间轴
     const id = t.dataset.openentry;
     state.section = 'journal'; state.page = 'journal'; state.reading = null; state.readFrom = 'days';
@@ -2424,6 +2451,9 @@ document.addEventListener('click', async ev => {
   if (t.id === 'ed-add') return setAddMenu(t.getAttribute('aria-expanded') !== 'true');
   if (t.id === 'add-link') return showLinkForm(true);
   if (t.id === 'ed-link-cancel') return showLinkForm(false);
+  if (t.id === 'add-ann') return showAnnForm(true);
+  if (t.id === 'ed-ann-cancel') return showAnnForm(false);
+  if (t.matches('[data-rmann]')) { ed.anns = ed.anns.filter(x => x !== t.dataset.rmann); renderEdAnns(); return; }
   if (t.matches('[data-hashtag]')) return insertHashtag(ed.sug[+t.dataset.hashtag]);
   if (t.matches('[data-fmt]')) return applyFormat(t.dataset.fmt);
   if (t.id === 'ed-del') {
@@ -2480,14 +2510,20 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', async ev => {
   const t = ev.target;
-  if (state.dEditing && state.dEditing.kind === 'links') {
+  if (state.dEditing && state.dEditing.kind === 'ann') {
     const ed = state.dEditing;
-    if (t.matches('[data-lkentry]')) { if (t.checked) ed.sel.add(t.dataset.lkentry); else ed.sel.delete(t.dataset.lkentry); ed.changed = true; return; }
-    if (t.id === 'lk-day' && t.value) { ed.day = t.value; renderLinkDialog(); $('#lk-day').focus(); return; }
+    if (t.matches('[data-lkentry]')) { if (t.checked) ed.sel.add(t.dataset.lkentry); else ed.sel.delete(t.dataset.lkentry); return; }
+    if (t.id === 'lk-day' && t.value) { ed.lkDay = t.value; ed.lkDayTouched = true; renderAnnLinks(); $('#lk-day').focus(); return; }
+    if (t.id === 'af-countdown' || t.id === 'af-memorial') { ed.flagsTouched = true; return; }
+    if (t.id === 'af-date' && t.value) {
+      // 新记的日子：选了以后的日期，自动勾上“倒数日”（自己改过勾选就不动）
+      if (!ed.flagsTouched) $('#af-countdown').checked = t.value > todayKey();
+      // 关联手记跟着看新的日期（自己换过就不动）
+      if (!ed.lkDayTouched) { ed.lkDay = t.value; renderAnnLinks(); }
+      return;
+    }
   }
-  if (t.id === 'af-countdown' || t.id === 'af-memorial') { state.dEditing.flagsTouched = true; return; }
-  // 新记的日子：选了以后的日期，自动勾上“倒数日”（自己改过勾选就不动）
-  if (t.id === 'af-date' && state.dEditing && !state.dEditing.flagsTouched && t.value) { $('#af-countdown').checked = t.value > todayKey(); return; }
+  if (t.id === 'ed-ann-pick' && t.value && state.editing) { state.editing.anns.push(t.value); renderEdAnns(); showAnnForm(false); return; }
   if (t.id === 'ed-file' && t.files.length) { const files = [...t.files]; t.value = ''; await addPhotos(files); }
   if (t.id === 'ed-audio-file' && t.files.length) { const files = [...t.files]; t.value = ''; await addAudios(files); }
   if (t.id === 'import-file' && t.files[0]) { closeMPanel(); await importData(t.files[0]); t.value = ''; }
@@ -2527,7 +2563,7 @@ document.addEventListener('keydown', ev => {
 
   if (state.dEditing) {
     if (ev.key === 'Escape') { ev.preventDefault(); cancelAnnEditor(); }
-    else if (mod && ev.key === 'Enter') { ev.preventDefault(); const k = state.dEditing.kind; if (k === 'life') saveLife(); else if (k === 'links') saveLinks(); else saveAnn(); }
+    else if (mod && ev.key === 'Enter') { ev.preventDefault(); const k = state.dEditing.kind; if (k === 'life') saveLife(); else saveAnn(); }
     return;
   }
   if (state.editing) {

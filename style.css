@@ -67,7 +67,7 @@ button { cursor: pointer; }
 .cal-day:hover { color: var(--accent); }
 .cal-day.dim { color: #b8b3a8; }
 .cal-day.has::after { content: ""; position: absolute; left: 50%; bottom: 1px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
-.cal-day.today { color: var(--accent); font-weight: 600; }
+.cal-day.is-today { color: var(--accent); font-weight: 600; }
 .cal-day.sel { outline: 1px solid var(--ink); outline-offset: -1px; border-radius: 50%; }
 
 .search { position: relative; }
@@ -504,7 +504,7 @@ button { cursor: pointer; }
 .ec-num, .ec-emoji { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; }
 .ec-num { font-family: var(--font-display); font-size: 24px; line-height: 34px; font-variant-numeric: lining-nums tabular-nums; }
 .ec-emoji { font-size: 26px; line-height: 34px; }
-.ec-day.today .ec-num { color: var(--accent); font-weight: 600; }
+.ec-day.is-today .ec-num { color: var(--accent); font-weight: 600; }
 .ec-day.has::after { content: ""; position: absolute; bottom: 0; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
 .ec-day.sel .ec-num, .ec-day.sel .ec-emoji { outline: 1px solid var(--ink); outline-offset: -1px; }   /* 和手记小日历一样：选中的那天画一个圈 */
 .ec-more { position: absolute; top: 6px; right: 18%; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-soft); }
@@ -549,7 +549,6 @@ button { cursor: pointer; }
 .fmt-bar { display: flex; gap: 2px; align-items: center; flex-basis: 100%; margin: -4px 0 -6px -9px; }
 .fmt-bar button { border: 0; background: none; padding: 2px 9px; font-size: 15px; color: var(--ink-soft); border-radius: 3px; line-height: 1.5; }
 .fmt-bar button:hover { color: var(--ink); background: var(--paper); }
-.fmt-bar button:last-child { font-size: 13px; letter-spacing: .04em; }
 /* 正文格式：引用是灰色 */
 .rd-body .quote { display: block; color: var(--ink-soft); border-left: 2px solid var(--rule); padding-left: 14px; }
 .quote-inline { color: var(--ink-soft); }
@@ -619,6 +618,15 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .lk-row input { accent-color: var(--accent); margin: 5px 0 0; width: 16px; height: 16px; flex: none; }
 .lk-title { font-size: 15px; }
 .lk-other { margin-top: 4px; }
+.af-links { margin-top: 4px; }
+/* 编辑手记：关联的时间轴 */
+.ed-anns:empty { display: none; }
+.ed-ann { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--rule); }
+.ed-ann .ann-main { flex: 1; }
+.ed-ann button { border: 0; background: none; color: var(--ink-soft); font-size: 15px; padding: 0 4px; }
+.ed-ann button:hover { color: var(--danger); }
+.ann-pick { flex: 1 1 220px; min-width: 0; border: 0; border-bottom: 1px solid var(--rule); background: transparent; font: inherit; font-size: 16px; padding: 4px 2px; color: var(--ink); }
+.ann-pick:focus { outline: none; border-bottom-color: var(--ink); }
 /* 编辑日子：倒数日 / 纪念日 / 人生足迹 并排 */
 .af-flags { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .af-flags .af-check { margin: -8px 0 8px; }
