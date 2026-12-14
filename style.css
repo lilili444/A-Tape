@@ -11,6 +11,7 @@
   --ink-soft: #77736a;   /* 次要文字 */
   --rule: #dcd8cd;       /* 细线 */
   --accent: #2d3f66;     /* 蓝黑墨水：选中、今天、#标签 */
+  --title: var(--ink);   /* 标题（页面标题、日记标题、日子名称）；大多数主题和正文同色 */
   --danger: #8a3b2e;     /* 删除 */
   --faint: #b8b3a8;      /* 很淡的字：以后的日期、输入框提示 */
   --shadow: 35, 34, 31;  /* 阴影和遮罩的颜色（RGB 三个数） */
@@ -25,9 +26,10 @@
   --paper: #ffffff; --sheet: #ffffff; --ink: #141414; --ink-soft: #707070; --rule: #e3e3e3;
   --accent: #9b2226; --danger: #9b2226; --faint: #bdbdbd; --noise: none;
 }
-:root[data-theme="sepia"] {   /* 杂志：沙色底 #D5C09C、墨绿字 #2C3735、砖红 #8E3A2A、灰青 #557B78 */
-  --paper: #d5c09c; --sheet: #ddcaa9; --ink: #2c3735; --ink-soft: #4f6664; --rule: #bba77f;
-  --accent: #8e3a2a; --danger: #8e3a2a; --faint: #9d8f74; --shadow: 44, 55, 53;
+:root[data-theme="sepia"] {   /* 杂志：墨绿底 #2C3735、沙色字 #D5C09C、砖红标题 #8E3A2A、灰青重点色 #557B78 */
+  --paper: #2c3735; --sheet: #333f3d; --ink: #d5c09c; --ink-soft: #9a917c; --rule: #45524f;
+  --accent: #557b78; --title: #8e3a2a; --danger: #c8644e; --faint: #67706b; --shadow: 0, 0, 0; --noise: none;
+  color-scheme: dark;
 }
 :root[data-theme="night"] {   /* 暗黑：深色，薄荷绿重点色 */
   --paper: #1c1b19; --sheet: #262522; --ink: #e6e2d8; --ink-soft: #9b968b; --rule: #3a3834;
@@ -157,7 +159,7 @@ button { cursor: pointer; }
 .main { overflow-y: auto; }
 .main-inner { max-width: 760px; margin: 0 auto; padding: 32px 40px 120px; }
 .topbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 8px; }
-.topbar h2 { font-family: var(--font-display); font-weight: 400; font-size: 34px; margin: 0; line-height: 1.2; text-wrap: balance; }
+.topbar h2 { font-family: var(--font-display); font-weight: 400; font-size: 34px; margin: 0; line-height: 1.2; text-wrap: balance; color: var(--title); }
 .topbar .count { font-family: var(--font-body); font-size: 13px; color: var(--ink-soft); display: block; margin-top: 2px; }
 .btn {
   border: 1px solid var(--ink); background: var(--ink); color: var(--sheet);
@@ -195,7 +197,7 @@ button { cursor: pointer; }
 .e-date .wk, .e-date .tm { display: block; font-size: 12px; color: var(--ink-soft); }
 .e-date .tm { font-family: var(--font-display); font-size: 13px; }
 .entry-body { min-width: 0; }
-.entry h4 { margin: 0 0 4px; font-size: 18px; font-weight: 600; line-height: 1.5; }
+.entry h4 { margin: 0 0 4px; font-size: 18px; font-weight: 600; line-height: 1.5; color: var(--title); }
 .preview {
   margin: 0; white-space: pre-wrap; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
@@ -289,7 +291,7 @@ button { cursor: pointer; }
 .text-btn { border: 0; background: none; font-size: 13px; color: var(--ink-soft); padding: 4px 8px; }
 .text-btn:hover { color: var(--ink); }
 .text-btn.danger:hover { color: var(--danger); }
-.ed-title { border: 0; background: transparent; font-size: 24px; font-weight: 600; padding: 4px 0; width: 100%; }
+.ed-title { border: 0; background: transparent; font-size: 24px; font-weight: 600; padding: 4px 0; width: 100%; color: var(--title); }
 .ed-title:focus, .ed-body:focus { outline: none; }
 .ed-title::placeholder, .ed-body::placeholder { color: var(--faint); font-weight: 400; }
 .ed-body {
@@ -342,7 +344,7 @@ button { cursor: pointer; }
 
 /* 阅读页（显示在右栏） */
 .reader { display: flex; flex-direction: column; gap: 16px; margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--rule); }
-.rd-title { font-size: 24px; font-weight: 600; line-height: 1.5; margin: 0; }
+.rd-title { font-size: 24px; font-weight: 600; line-height: 1.5; margin: 0; color: var(--title); }
 .rd-body { font-size: 17px; line-height: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rd-photos { display: grid; gap: 6px; grid-template-columns: repeat(3, 1fr); }
 .rd-photos.n1 { grid-template-columns: 1fr; }
@@ -373,7 +375,7 @@ button { cursor: pointer; }
   box-shadow: 0 1px 0 var(--rule), 0 18px 50px -16px rgba(var(--shadow), .3);
   display: flex; flex-direction: column; gap: 6px;
 }
-.login-sheet h1 { font-family: var(--font-display); font-weight: 400; font-size: 30px; margin: 0; }
+.login-sheet h1 { font-family: var(--font-display); font-weight: 400; font-size: 30px; margin: 0; color: var(--title); }
 .login-sheet .muted { margin-bottom: 18px; }
 .login-sheet label { font-size: 12px; letter-spacing: .14em; color: var(--ink-soft); margin-top: 8px; }
 .login-sheet input { border: 0; border-bottom: 1px solid var(--rule); background: transparent; padding: 6px 2px; font-size: 16px; }
@@ -455,7 +457,7 @@ button { cursor: pointer; }
 .d-cap { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12px; color: var(--ink-soft); font-family: var(--font-display); }
 .d-cap-note { margin: 2px 0 0; font-size: 12px; color: var(--ink-soft); }
 .d-head { display: flex; align-items: center; gap: 10px; margin: 30px 0 0; }
-.d-head h3 { margin: 0; flex: 1; font-size: 24px; line-height: 1.4; }
+.d-head h3 { margin: 0; flex: 1; font-size: 24px; line-height: 1.4; color: var(--title); }
 .d-head .ann-emoji { font-size: 26px; }
 .d-meta { margin: 2px 0 0; font-size: 13px; color: var(--ink-soft); }
 .d-big { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 8px; }
@@ -492,7 +494,7 @@ button { cursor: pointer; }
 .ld:hover { transform: scale(1.6); }
 .life-foot { font-family: var(--font-display); font-size: 13px; color: var(--ink-soft); }
 .life-year { margin-top: 26px; padding: 18px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
-.life-year h3 { margin: 0; font-size: 20px; }
+.life-year h3 { margin: 0; font-size: 20px; color: var(--title); }
 .life-nav { display: flex; gap: 2px; }
 .life-nav .text-btn:disabled { color: var(--rule); cursor: default; }
 .life-next { padding: 18px 0; }
@@ -607,13 +609,11 @@ button { cursor: pointer; }
 .dragging { opacity: .45; }
 body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 
-/* 时间轴：日期一行，下面是那天的事，可以好几行；左边一条竖线 */
-.tl { margin-top: 18px; }
+/* 时间轴：日期一行，下面是那天的事，可以好几行（v0.10.4 起去掉左边的竖线和圆点） */
+.tl { margin: 18px 0 0; padding: 0; border-left: 0; }
 .tl-day { position: relative; padding: 0 0 22px; }
-.tl-day::before { content: ""; position: absolute; left: -22px; top: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-soft); }
 .tl-date { margin: 0 0 4px; font-family: var(--font-display); font-size: 17px; letter-spacing: .04em; color: var(--ink-soft); font-variant-numeric: lining-nums tabular-nums; }
 .tl-ev { display: block; width: 100%; border: 0; background: none; padding: 4px 0; text-align: left; font-size: 16px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
-.tl-ev + .tl-ev { border-top: 1px dashed var(--rule); }
 .tl-ev:hover, .tl-ev[aria-current="true"] { color: var(--accent); }
 /* 左右两栏中间一条灰色竖线（今日、时间轴） */
 .today { gap: 0; }
