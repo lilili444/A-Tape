@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.10.2';
+const APP_VERSION = '0.10.3';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -178,7 +178,7 @@ function readPref(key, fallback) {
 }
 /* ----- 配色主题：记在这台设备的浏览器里（index.html 开头有一小段先套上，避免闪一下） ----- */
 // 内部名字不要改（已经选过的设备记的是它），只改后面的显示名
-const THEMES = [['paper', '熟手帐'], ['white', '试卷'], ['sepia', '杂志'], ['night', '暗黑']];
+const THEMES = [['paper', '手帐'], ['white', '试卷'], ['sepia', '杂志'], ['night', '暗黑']];
 function applyTheme() {
   let t = readPref('theme', 'paper');
   if (!THEMES.some(([id]) => id === t)) t = 'paper';   // 以前选过的“跟随系统”（auto）回到默认
@@ -932,12 +932,10 @@ const entryLabel = e => (e.title || plainText(e.body).split('\n').find(l => l.tr
 function annEntriesHTML(a) {
   if (a.birthday) return '';
   const linked = (a.entries || []).map(id => state.entries.find(e => e.id === id)).filter(Boolean).sort((x, y) => x.date.localeCompare(y.date));
-  const sameDay = state.entries.filter(e => e.date.slice(0, 10) === a.date && !(a.entries || []).includes(e.id)).length;
-  if (!linked.length && !sameDay) return '';
+  if (!linked.length) return '';   // 没有关联手记就不显示这一块
   return `<section class="d-entries">
     <p class="d-label">关联手记</p>
     ${linked.map(e => `<button type="button" class="d-entry" data-openentry="${e.id}"><span class="ann-sub">${entryTime(e)}</span><span class="td-title">${esc(entryLabel(e))}</span></button>`).join('')}
-    ${linked.length ? '' : `<p class="muted">这天写了 ${sameDay} 篇手记，点“编辑”可以关联起来。</p>`}
   </section>`;
 }
 function annDetailHTML(a) {
