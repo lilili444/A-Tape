@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.11.0';
+const APP_VERSION = '0.11.1';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -798,7 +798,7 @@ function renderStatsPage() {
    天数按“日”算，当天算 0：9月28日 → 11月23日 = 56 天。
    三个页面：今日 / 倒数（电脑上左边列表、右边详情）/ 人生
    ============================================================ */
-const DVIEWS = [{ id: 'today', label: '今日' }, { id: 'list', label: '时间轴' }, { id: 'life', label: '人生' }, { id: 'cal', label: '日历' }];
+const DVIEWS = [{ id: 'list', label: '时间轴' }, { id: 'today', label: '今日' }, { id: 'life', label: '人生' }, { id: 'cal', label: '日历' }];
 const DAY_MARKS = [30, 50, 100, 200, 300, 500, 1000, 1500, 2000, 3000, 5000, 10000];
 const EMOJI_PICKS = ['🎂', '❤️', '🎓', '✈️', '🏠', '📚', '🎵', '🧗', '💼', '🌱', '⭐', '🎉'];
 const BDAY_ID = '__birthday';
