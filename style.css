@@ -26,9 +26,9 @@
   --paper: #ffffff; --sheet: #ffffff; --ink: #141414; --ink-soft: #707070; --rule: #e3e3e3;
   --accent: #9b2226; --danger: #9b2226; --faint: #bdbdbd; --noise: none;
 }
-:root[data-theme="sepia"] {   /* 杂志：墨绿底 #2C3735、沙色字 #D5C09C、砖红标题 #8E3A2A、灰青重点色 #557B78 */
+:root[data-theme="sepia"] {   /* 杂志：墨绿底 #2C3735、文字统一沙色 #D5C09C、重点色灰青（#557B78 调亮） */
   --paper: #2c3735; --sheet: #333f3d; --ink: #d5c09c; --ink-soft: #9a917c; --rule: #45524f;
-  --accent: #557b78; --title: #8e3a2a; --danger: #c8644e; --faint: #67706b; --shadow: 0, 0, 0; --noise: none;
+  --accent: #80aaa6; --danger: #e09a84; --faint: #67706b; --shadow: 0, 0, 0; --noise: none;
   color-scheme: dark;
 }
 :root[data-theme="night"] {   /* 暗黑：深色，薄荷绿重点色 */
