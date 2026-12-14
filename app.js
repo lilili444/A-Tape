@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.10.0';
+const APP_VERSION = '0.10.2';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -177,15 +177,15 @@ function readPref(key, fallback) {
   try { const v = localStorage.getItem('journal:' + key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
 }
 /* ----- 配色主题：记在这台设备的浏览器里（index.html 开头有一小段先套上，避免闪一下） ----- */
-const THEMES = [['paper', '纸面'], ['white', '白纸'], ['sepia', '旧书'], ['night', '夜晚'], ['auto', '跟随系统']];
-const darkMQ = window.matchMedia('(prefers-color-scheme: dark)');
+// 内部名字不要改（已经选过的设备记的是它），只改后面的显示名
+const THEMES = [['paper', '熟手帐'], ['white', '试卷'], ['sepia', '杂志'], ['night', '暗黑']];
 function applyTheme() {
-  const t = readPref('theme', 'paper');
-  document.documentElement.dataset.theme = t === 'auto' ? (darkMQ.matches ? 'night' : 'paper') : t;
+  let t = readPref('theme', 'paper');
+  if (!THEMES.some(([id]) => id === t)) t = 'paper';   // 以前选过的“跟随系统”（auto）回到默认
+  document.documentElement.dataset.theme = t;
   const row = document.getElementById('theme-row');
-  if (row) row.innerHTML = '<span class="theme-label">配色</span>' + THEMES.map(([id, name]) => `<button type="button" data-theme-pick="${id}" aria-pressed="${id === t}">${name}</button>`).join('');
+  if (row) row.innerHTML = THEMES.map(([id, name]) => `<button type="button" data-theme-pick="${id}" aria-pressed="${id === t}">${name}</button>`).join('');
 }
-darkMQ.addEventListener('change', applyTheme);
 applyTheme();
 function writePref(key, value) {
   try { localStorage.setItem('journal:' + key, JSON.stringify(value)); } catch (e) { /* 无痕模式等情况下存不了，忽略 */ }
@@ -204,7 +204,7 @@ const state = {
   statsYear: String(new Date().getFullYear()),
   editing: null,
   reading: null,               // 正在阅读的日记 id
-  collapsed: new Set(readPref('collapsed', [])),   // 电脑侧栏收起的部分
+  collapsed: new Set(readPref('collapsed', [])),   // 电脑侧栏收起的部分；默认收起的（data-collapse-default="shut"，比如配色）记的是“展开了”
   editTags: false, editNotebooks: false, addingNotebook: false,
   mpanel: null,
   urls: new Map(),
@@ -478,7 +478,7 @@ function renderSide() {
 
   // 电脑侧栏：点“视图 / 日记本 / 标签”收起或展开（手机面板里始终展开）
   document.querySelectorAll('[data-collapse]').forEach(b => {
-    const shut = state.collapsed.has(b.dataset.collapse);
+    const shut = state.collapsed.has(b.dataset.collapse) !== (b.dataset.collapseDefault === 'shut');
     document.getElementById(b.dataset.collapse).classList.toggle('collapsed', shut);
     b.setAttribute('aria-expanded', String(!shut));
     b.title = shut ? '展开' : '收起';

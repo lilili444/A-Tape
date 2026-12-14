@@ -15,8 +15,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
 <!-- 配色主题：在样式加载前先定好，打开时不会先闪一下默认颜色（选项和 app.js 里的 THEMES 对应） -->
-<script>try { var t = JSON.parse(localStorage.getItem('journal:theme')) || 'paper'; if (t === 'auto') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'paper'; document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="style.css?v=0.10.0">
+<script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('journal:theme')) || 'paper'; } catch (e) {}</script>
+<link rel="stylesheet" href="style.css?v=0.10.2">
 </head>
 <body>
 <div class="app">
@@ -62,7 +62,10 @@
 
     <section class="sec side-foot" id="sec-backup">
       <p class="nav-label mobile-only">设置</p>
-      <div class="theme-row" id="theme-row" role="group" aria-label="配色"></div>
+      <div class="sec theme-sec" id="sec-theme">
+        <p class="nav-label"><button type="button" class="sec-toggle" id="lbl-theme" data-collapse="sec-theme" data-collapse-default="shut" aria-expanded="false">配色</button></p>
+        <div class="theme-row" id="theme-row" role="group" aria-labelledby="lbl-theme"></div>
+      </div>
       <button type="button" class="link-btn" id="export-btn">导出备份</button>
       <button type="button" class="link-btn" id="import-btn">导入备份</button>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
@@ -125,10 +128,10 @@
 <div class="overlay lightbox" id="lightbox" hidden><img alt="照片大图"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="config.js?v=0.10.0"></script>
+<script src="config.js?v=0.10.2"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9"></script>
 <!-- 本地预览：网址后面加 ?mock 就用假数据，不连 Supabase（见 dev/mock.js） -->
 <script>if (/[?&]mock\b/.test(location.search)) document.write('<script src="dev/mock.js"><\/script>');</script>
-<script src="app.js?v=0.10.0"></script>
+<script src="app.js?v=0.10.2"></script>
 </body>
 </html>

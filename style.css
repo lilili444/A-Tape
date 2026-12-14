@@ -2,7 +2,8 @@
    想改颜色和字体，先改最上面 :root 里的变量，全站会一起变。
    布局：电脑是左侧窄目录栏 + 右侧笔记本；手机是顶部一排小按钮，点开才展开面板，内容一打开就能看到。
    条目之间用细线隔开，不用卡片框；编辑时盖上一张纸。
-   配色主题：默认是纸面（:root），其他主题在下面 [data-theme] 里只换颜色变量。 */
+   配色主题：默认是“熟手帐”（:root），其他主题在下面 [data-theme] 里只换颜色变量。
+   主题的内部名字（white / sepia / night）是最早起的，改显示名时不用改它们，否则已经选过的设备会回到默认。 */
 :root {
   --paper: #f3f1eb;      /* 页面底色 */
   --sheet: #fbfaf6;      /* 编辑纸、面板 */
@@ -20,17 +21,17 @@
   color-scheme: light;
 }
 /* 配色主题：在侧栏“配色”里选，记在这台设备的浏览器里 */
-:root[data-theme="white"] {   /* 白纸：白底黑字 */
+:root[data-theme="white"] {   /* 试卷：白底黑字，深红重点色 */
   --paper: #ffffff; --sheet: #ffffff; --ink: #141414; --ink-soft: #707070; --rule: #e3e3e3;
-  --accent: #2b4a80; --danger: #a03a2a; --faint: #bdbdbd; --noise: none;
+  --accent: #9b2226; --danger: #9b2226; --faint: #bdbdbd; --noise: none;
 }
-:root[data-theme="sepia"] {   /* 旧书：牛皮纸色 */
-  --paper: #efe5d0; --sheet: #f7f0e1; --ink: #3a2e22; --ink-soft: #85735b; --rule: #d9cbae;
-  --accent: #7a4a22; --danger: #993323; --faint: #bfae90; --shadow: 58, 46, 34;
+:root[data-theme="sepia"] {   /* 杂志：沙色底 #D5C09C、墨绿字 #2C3735、砖红 #8E3A2A、灰青 #557B78 */
+  --paper: #d5c09c; --sheet: #ddcaa9; --ink: #2c3735; --ink-soft: #4f6664; --rule: #bba77f;
+  --accent: #8e3a2a; --danger: #8e3a2a; --faint: #9d8f74; --shadow: 44, 55, 53;
 }
-:root[data-theme="night"] {   /* 夜晚：深色 */
+:root[data-theme="night"] {   /* 暗黑：深色，薄荷绿重点色 */
   --paper: #1c1b19; --sheet: #262522; --ink: #e6e2d8; --ink-soft: #9b968b; --rule: #3a3834;
-  --accent: #9fb4de; --danger: #e0907e; --faint: #5f5b54; --shadow: 0, 0, 0; --noise: none;
+  --accent: #98d9bf; --danger: #e0907e; --faint: #5f5b54; --shadow: 0, 0, 0; --noise: none;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -99,7 +100,7 @@ button { cursor: pointer; }
 .nav-label .acts { display: flex; gap: 10px; }
 .nav-label button { border: 0; background: none; font-size: 12px; color: var(--ink-soft); padding: 0; letter-spacing: 0; }
 .nav-label button:hover { color: var(--ink); }
-/* 点“视图 / 日记本 / 标签”收起、展开（只在电脑侧栏） */
+/* 点“视图 / 日记本 / 标签 / 配色”收起、展开（只在电脑侧栏） */
 .nav-label .sec-toggle { font-size: 12px; letter-spacing: .14em; display: inline-flex; align-items: baseline; gap: 6px; }
 .side .sec-toggle::after { content: "▾"; font-size: 10px; letter-spacing: 0; transition: transform .15s; }
 .side .sec.collapsed .sec-toggle::after { transform: rotate(-90deg); }
@@ -146,8 +147,8 @@ button { cursor: pointer; }
 .link-btn:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .account { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--ink-soft); display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .version { font-family: var(--font-display); font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
-.theme-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 6px; font-size: 13px; color: var(--ink-soft); }
-.theme-row .theme-label { width: 100%; font-size: 12px; letter-spacing: .06em; }
+.theme-sec { margin-bottom: 6px; }
+.theme-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 13px; color: var(--ink-soft); }
 .theme-row button { border: 0; background: none; padding: 2px 0; font-size: 13px; color: var(--ink-soft); }
 .theme-row button:hover { color: var(--ink); }
 .theme-row button[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--accent); }
