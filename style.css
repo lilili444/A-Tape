@@ -604,7 +604,7 @@ button { cursor: pointer; }
 .nav .hint .link-btn { width: auto; color: var(--accent); font-size: 13px; padding: 2px 0; }
 .tag-groups .hint .muted { margin-top: 4px; }
 /* 标签搜索框、分组收起 */
-.tag-search { width: 100%; margin: 0 0 10px; padding: 4px 2px; border: 0; border-bottom: 1px solid var(--rule); background: transparent; font-size: 13px; }
+.tag-search { width: 100%; margin: 0 0 10px; padding: 4px 2px; border: 0; border-bottom: 1px solid var(--rule); background: transparent; font-size: 14px; }   /* 和侧栏标签一样大 */
 .tag-search:focus { outline: none; border-bottom-color: var(--ink); }
 .tag-search[hidden] { display: none; }
 .nav .tg-name .tg-toggle { display: inline-flex; align-items: baseline; gap: 6px; letter-spacing: .06em; }
@@ -700,6 +700,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   .mpanel[hidden] { display: none; }
   .mpanel .sec + .sec { margin-top: 18px; }
   .mpanel .nav button { padding: 7px 0; font-size: 16px; }
+  .mpanel .tag-search { font-size: 16px; }   /* 手机面板里标签是 15px；但输入框小于 16px 时苹果手机点进去会自动放大页面，所以用 16px */
   .mpanel .nav button[aria-current="true"]::before { left: -11px; top: 19px; }
   .mpanel .side-foot { gap: 10px; }
   .mpanel .link-btn, .mpanel .theme-row button { font-size: 15px; }
