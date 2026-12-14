@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.10.5';
+const APP_VERSION = '0.11.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -206,6 +206,8 @@ const state = {
   reading: null,               // 正在阅读的日记 id
   collapsed: new Set(readPref('collapsed', [])),   // 电脑侧栏收起的部分；默认收起的（data-collapse-default="shut"，比如配色）记的是“展开了”
   editTags: false, editNotebooks: false, addingNotebook: false,
+  tagQuery: '',                // 侧栏标签搜索
+  tgShut: new Set(readPref('tagGroupsShut', [])),   // 侧栏里收起的标签分组
   mpanel: null,
   urls: new Map(),
   // 纪念日板块
@@ -471,6 +473,52 @@ function renderCalendar() {
   $('#mini-cal').innerHTML = `<div class="cal-head"><button type="button" data-cal="-1" aria-label="上个月">‹</button><span>${y} · ${MONTH_CN[m - 1]}</span><button type="button" data-cal="1" aria-label="下个月">›</button></div><div class="cal-grid">${cells}</div><button type="button" class="link-btn cal-emoji-toggle" id="cal-emoji">${state.calEmoji ? '隐藏' : '显示'} emoji</button>`;
 }
 
+// 标签列表：editing = false 是侧栏（可以搜索、分组可以收起），true 是“编辑标签”窗口（可以拖动、点了改名）
+function tagListHTML(editing) {
+  const counts = tagCounts();
+  const tags = sortedTags();
+  if (!tags.length) return '<li><p class="muted">在正文里写 #标签，就会出现在这里。</p></li>';
+  const q = editing ? '' : state.tagQuery.trim().toLowerCase();
+  let shown = editing ? tags : tags.filter(t => counts.get(t.id) || state.tagSel.includes(t.id));
+  if (q) shown = shown.filter(t => t.name.toLowerCase().includes(q));
+  if (q && !shown.length) return '<li><p class="muted">没有找到这个标签。</p></li>';
+  const tagBtn = t => {
+    if (editing) return `<li data-sort-kind="tag" data-sort-id="${t.id}"><button type="button" data-tagedit="${t.id}" title="点一下改名、删除或换分组；按住拖动排序">${esc(t.name)}<span class="n">（${counts.get(t.id) || 0}）</span></button></li>`;
+    const on = state.tagSel.includes(t.id);
+    return `<li><button type="button" data-tag="${t.id}" aria-pressed="${on}" title="${on ? '再点一次取消' : '只看有这个标签的日记'}">${esc(t.name)}<span class="n">（${counts.get(t.id) || 0}）</span></button></li>`;
+  };
+  const cloud = (gid, items) => `<ul class="nav cloud"${editing ? ` data-sort-zone="tag" data-zone-id="${gid}"` : ''}>${items.map(tagBtn).join('')}${editing && !items.length ? '<li class="sort-tail"><span class="muted">拖标签到这里</span></li>' : ''}</ul>`;
+  const loose = shown.filter(t => !groupOfTag(t));
+  let html = loose.length || editing ? `<li class="tg-block tg-loose">${cloud('', loose)}</li>` : '';
+  const groupsHTML = tagGroups().map(g => {
+    const items = shown.filter(t => groupOfTag(t) === g.id);
+    if (!items.length && !editing) return '';
+    if (editing) return `<li class="tg-block" data-sort-kind="tgroup" data-sort-id="${g.id}"><p class="tg-name"><span class="drag-handle" title="拖动给分组排序" aria-hidden="true">⠿</span><button type="button" data-tgedit="${g.id}" title="改名或删除分组">${esc(g.name)}</button></p>${cloud(g.id, items)}</li>`;
+    const shut = !q && state.tgShut.has(g.id);   // 搜索时全部展开
+    return `<li class="tg-block${shut ? ' shut' : ''}"><p class="tg-name"><button type="button" class="tg-toggle" data-tgtoggle="${g.id}" aria-expanded="${!shut}" title="${shut ? '展开' : '收起'}">${esc(g.name)}</button></p>${shut ? '' : cloud(g.id, items)}</li>`;
+  }).join('');
+  html += editing ? `<li><ul class="nav tg-list" data-sort-zone="tgroup" data-zone-id="">${groupsHTML}</ul></li>` : groupsHTML;
+  if (editing) html += '<li class="hint"><button type="button" class="link-btn" id="add-tgroup">＋ 新建分组</button></li>';
+  return html;
+}
+// “编辑标签”窗口：像写日记一样浮在上面，空间大一点
+function openTagEditor() {
+  closeMPanel();
+  state.editTags = true;
+  $('#editor').innerHTML = `<div class="sheet tag-sheet" role="dialog" aria-modal="true" aria-labelledby="te-h">
+    <div class="te-bar"><h3 id="te-h">编辑标签</h3><button type="button" class="btn" id="te-done" title="Esc">完成</button></div>
+    <p class="muted">点标签可以改名、删除或换分组；按住标签拖动可以排序，拖进别的分组；拖分组名前的 ⠿ 给分组排序。</p>
+    <ul class="nav tag-groups editing" id="tag-edit-list"></ul>
+  </div>`;
+  $('#editor').hidden = false;
+  renderSide();
+}
+function closeTagEditor() {
+  state.editTags = false;
+  $('#editor').hidden = true;
+  $('#editor').innerHTML = '';
+  renderSide();
+}
 function renderSide() {
   $('#side').classList.toggle('days-mode', state.section !== 'journal');
   document.querySelectorAll('[data-section]').forEach(b => b.setAttribute('aria-current', String(b.dataset.section === state.section)));
@@ -518,38 +566,15 @@ function renderSide() {
   else delete $('#notebook-list').dataset.sortZone;
   $('#toggle-nb-edit').textContent = state.editNotebooks ? '完成' : '编辑';
 
-  // 标签：按分组显示，平时一行排好几个“生活（10）”，可以多选。
-  // 编辑时：点标签改名 / 删除 / 换分组；拖动标签换位置或拖进别的分组；拖分组名给分组排序
-  const counts = tagCounts();
+  // 标签：侧栏里按分组显示，平时一行排好几个“生活（10）”，可以多选；分组可以点名字收起；上面有搜索框。
+  // 编辑（改名 / 删除 / 换分组 / 拖动排序）在单独的窗口里（openTagEditor），用的是同一套列表，只是 editing = true
   const tags = sortedTags();
-  const shown = state.editTags ? tags : tags.filter(t => counts.get(t.id) || state.tagSel.includes(t.id));
-  const list = $('#tag-list');
-  list.className = state.editTags ? 'nav tag-groups editing' : 'nav tag-groups';
-  const tagBtn = t => {
-    if (state.editTags) return `<li data-sort-kind="tag" data-sort-id="${t.id}"><button type="button" data-tagedit="${t.id}" title="点一下改名、删除或换分组；按住拖动排序">${esc(t.name)}<span class="n">（${counts.get(t.id) || 0}）</span></button></li>`;
-    const on = state.tagSel.includes(t.id);
-    return `<li><button type="button" data-tag="${t.id}" aria-pressed="${on}" title="${on ? '再点一次取消' : '只看有这个标签的日记'}">${esc(t.name)}<span class="n">（${counts.get(t.id) || 0}）</span></button></li>`;
-  };
-  const cloud = (gid, items) => `<ul class="nav cloud"${state.editTags ? ` data-sort-zone="tag" data-zone-id="${gid}"` : ''}>${items.map(tagBtn).join('')}${state.editTags && !items.length ? '<li class="sort-tail"><span class="muted">拖标签到这里</span></li>' : ''}</ul>`;
-  if (!tags.length) list.innerHTML = '<li><p class="muted">在正文里写 #标签，就会出现在这里。</p></li>';
-  else {
-    const loose = shown.filter(t => !groupOfTag(t));
-    let html = loose.length || state.editTags ? `<li class="tg-block tg-loose">${cloud('', loose)}</li>` : '';
-    const groupsHTML = tagGroups().map(g => {
-      const items = shown.filter(t => groupOfTag(t) === g.id);
-      if (!items.length && !state.editTags) return '';
-      const head = state.editTags
-        ? `<p class="tg-name"><span class="drag-handle" title="拖动给分组排序" aria-hidden="true">⠿</span><button type="button" data-tgedit="${g.id}" title="改名或删除分组">${esc(g.name)}</button></p>`
-        : `<p class="tg-name">${esc(g.name)}</p>`;
-      return `<li class="tg-block"${state.editTags ? ` data-sort-kind="tgroup" data-sort-id="${g.id}"` : ''}>${head}${cloud(g.id, items)}</li>`;
-    }).join('');
-    html += state.editTags ? `<li><ul class="nav tg-list" data-sort-zone="tgroup" data-zone-id="">${groupsHTML}</ul></li>` : groupsHTML;
-    if (state.editTags) html += '<li class="hint"><button type="button" class="link-btn" id="add-tgroup">＋ 新建分组</button><p class="muted">点标签可以改名、删除或换分组；按住标签拖动可以排序，拖进别的分组。</p></li>';
-    list.innerHTML = html;
-  }
-  $('#toggle-tag-edit').textContent = state.editTags ? '完成' : '编辑';
+  $('#tag-list').className = 'nav tag-groups';
+  $('#tag-list').innerHTML = tagListHTML(false);
+  $('#tag-search').hidden = !tags.length;
+  if (state.editTags && $('#tag-edit-list')) $('#tag-edit-list').innerHTML = tagListHTML(true);
   $('#toggle-tag-edit').hidden = !tags.length;
-  $('#clear-tags').hidden = !state.tagSel.length || state.editTags;
+  $('#clear-tags').hidden = !state.tagSel.length;
 
   // 统计摘要
   const s = computeStats();
@@ -1624,7 +1649,7 @@ function renderEditor() {
       <button type="button" data-fmt="*" title="斜体（⌘I）" aria-label="斜体"><i>I</i></button>
       <button type="button" data-fmt="++" title="下划线（⌘U）" aria-label="下划线"><u>U</u></button>
       <button type="button" data-fmt="~~" title="删除线" aria-label="删除线"><s>S</s></button>
-      <button type="button" data-fmt=">" title="引用：整行变成灰色" aria-label="引用">“C”</button>
+      <button type="button" data-fmt=">" title="引用：整行变成灰色" aria-label="引用">"C"</button>
     </div>
     </div>
     <label class="sr-only" for="ed-title">标题</label>
@@ -2414,7 +2439,15 @@ document.addEventListener('click', async ev => {
   if (t.id === 'add-notebook') { state.addingNotebook = true; state.editNotebooks = false; renderSide(); $('#new-nb').focus(); return; }
   if (t.id === 'toggle-nb-edit') { state.editNotebooks = !state.editNotebooks; state.addingNotebook = false; renderSide(); return; }
   if (t.matches('[data-delnb]')) return deleteNotebook(t.dataset.delnb);
-  if (t.id === 'toggle-tag-edit') { state.editTags = !state.editTags; renderSide(); return; }
+  if (t.id === 'toggle-tag-edit') return openTagEditor();
+  if (t.id === 'te-done') return closeTagEditor();
+  if (t.matches('[data-tgtoggle]')) {
+    const id = t.dataset.tgtoggle;
+    if (state.tgShut.has(id)) state.tgShut.delete(id); else state.tgShut.add(id);
+    writePref('tagGroupsShut', [...state.tgShut]);
+    renderSide();
+    return;
+  }
   if (t.matches('[data-tagedit]')) return tagDialog(tagById(t.dataset.tagedit));
   if (t.matches('[data-tgedit]')) return editTagGroup(t.dataset.tgedit);
   if (t.id === 'add-tgroup') return addTagGroup();
@@ -2503,12 +2536,14 @@ $('#editor').addEventListener('mousedown', ev => {
   if (ev.target.id !== 'editor') return;
   if (state.editing) saveEditor();
   else if (state.dEditing) cancelAnnEditor();
+  else if (state.editTags) closeTagEditor();
 });
 $('#lightbox').addEventListener('click', () => { $('#lightbox').hidden = true; });
 
 document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.id === 'search') { state.query = t.value; goJournal(); renderMain(); renderCalendar(); return; }
+  if (t.id === 'tag-search') { state.tagQuery = t.value; renderSide(); return; }
   if (t.id === 'af-title') { fitAnnTitle(); return; }
   if (t.id === 'anchor') { if (t.value) { state.anchor = t.value; state.calMonth = t.value.slice(0, 7); render(); } return; }
   if (!state.editing) return;
@@ -2563,6 +2598,7 @@ document.addEventListener('keydown', ev => {
   if (!$('#login').hidden || !$('#loading').hidden) return;
   const mod = ev.metaKey || ev.ctrlKey;
   if (!$('#lightbox').hidden && ev.key === 'Escape') { $('#lightbox').hidden = true; return; }
+  if (state.editTags && ev.key === 'Escape') { ev.preventDefault(); closeTagEditor(); return; }
   if (!$('#confirm').hidden) return;
 
   if (ev.target.id === 'new-nb') {

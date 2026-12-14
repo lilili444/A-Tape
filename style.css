@@ -63,7 +63,7 @@ button { cursor: pointer; }
 }
 .mbar, .mpanel, .mscrim, .fab { display: none; }
 .mbar[hidden], .fab[hidden] { display: none !important; }
-.side.days-mode .sec:not(#sec-backup):not(#sec-dviews):not(#sec-dcal) { display: none; }
+.side.days-mode .sec:not(#sec-backup):not(#sec-dviews):not(#sec-dcal):not(#sec-theme) { display: none; }
 .side:not(.days-mode) #sec-dviews, .side:not(.days-mode) #sec-dcal { display: none; }
 
 /* 板块切换：手记 / 纪念日 */
@@ -603,6 +603,21 @@ button { cursor: pointer; }
 .tag-groups.editing .cloud { min-height: 26px; border: 1px dashed var(--rule); border-radius: 3px; padding: 2px 8px; }
 .nav .hint .link-btn { width: auto; color: var(--accent); font-size: 13px; padding: 2px 0; }
 .tag-groups .hint .muted { margin-top: 4px; }
+/* 标签搜索框、分组收起 */
+.tag-search { width: 100%; margin: 0 0 10px; padding: 4px 2px; border: 0; border-bottom: 1px solid var(--rule); background: transparent; font-size: 13px; }
+.tag-search:focus { outline: none; border-bottom-color: var(--ink); }
+.tag-search[hidden] { display: none; }
+.nav .tg-name .tg-toggle { display: inline-flex; align-items: baseline; gap: 6px; letter-spacing: .06em; }
+.nav .tg-name .tg-toggle:hover { color: var(--ink); text-decoration: none; }
+.tg-toggle::after { content: "▾"; font-size: 10px; letter-spacing: 0; transition: transform .15s; }
+.tg-block.shut .tg-toggle::after { transform: rotate(-90deg); }
+/* “编辑标签”窗口 */
+.tag-sheet { width: min(640px, 100%); }
+.te-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.te-bar h3 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 22px; color: var(--title); }
+.tag-sheet .tag-groups { gap: 16px; }
+.tag-sheet .tg-name, .tag-sheet .nav .tg-name button { font-size: 13px; }
+.tag-sheet .cloud button { font-size: 15px; }
 /* 拖动排序 */
 .drag-handle { cursor: grab; color: var(--ink-soft); font-size: 13px; padding: 0 2px; touch-action: none; user-select: none; -webkit-user-select: none; }
 [data-sort-id] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -720,7 +735,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   .toast { bottom: 84px; }
 
   /* 纪念日 */
-  .dbar { grid-template-columns: repeat(5, 1fr); }
+  .dbar { grid-template-columns: repeat(6, 1fr); }   /* ‹手记 今日 时间轴 人生 日历 设置 */
   .today, .life, .d-split, .ecal-wrap { grid-template-columns: 1fr; gap: 0; }
   .ec-side { padding-top: 18px; }
   .ts-cell > .big-num { font-size: 24px; }

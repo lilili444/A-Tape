@@ -69,9 +69,9 @@
 - 视觉只用 `:root` 里的变量（`--paper --sheet --ink --ink-soft --rule --accent --danger --faint --title`、阴影 `rgba(var(--shadow), 透明度)`、`--font-display --font-body`），不要硬写新颜色。
 - **配色主题**（v0.10）：手帐 / 试卷 / 杂志 / 暗黑（内部名字 `paper / white / sepia / night`，是最早的叫法，改显示名不要改它们）。`style.css` 顶部 `:root[data-theme="…"]` 只换颜色变量；`app.js` 的 `THEMES` / `applyTheme()` 切换，存在 localStorage（`journal:theme`，每台设备各自记）；`index.html` 开头有一小段脚本在样式加载前先套上主题。加新颜色时每个主题都要给值，否则夜晚主题会看不清。
 - 电脑侧栏的“视图 / 日记本 / 标签 / 配色”可以点名字收起（`data-collapse`，存在 localStorage；“配色”默认收起，`data-collapse-default="shut"`）；手机面板里始终展开。
-- 手机版：顶部 6 个按钮（视图 / 日记本 / 标签 / 搜索 / 统计 / 设置），点开才展开面板；面板里显示的是侧栏的同一块 DOM（`openMPanel` 把它搬过去，关闭时 `restoreSide` 搬回来），所以电脑和手机共用一套功能代码。
+- 手机版：顶部 6 个按钮（视图 / 日记本 / 标签 / 搜索 / 统计 / 设置；时间轴板块是 ‹手记 / 今日 / 时间轴 / 人生 / 日历 / 设置），点开才展开面板；面板里显示的是侧栏的同一块 DOM（`openMPanel` 把它搬过去，关闭时 `restoreSide` 搬回来），所以电脑和手机共用一套功能代码。
 - 点日记先打开阅读页（`openReader`，显示在右栏主区，`state.reading` 记着是哪篇；“← 返回”回到列表原位置），点“编辑”才进编辑页（`openEditor(e, false, true)`，浮在上面的 `#editor` 层），完成后回到阅读页。
-- 侧栏标签的编辑模式不换成输入框：点标签弹出 `tagDialog`（改名 / 删除 / 换分组）。
+- 标签（v0.11）：侧栏里有搜索框（`state.tagQuery`），分组可以点名字收起（`state.tgShut`，存在 localStorage `tagGroupsShut`）。点“编辑”打开单独的“编辑标签”窗口（`openTagEditor`，用 `#editor` 层，`state.editTags`），里面拖动排序；点标签弹出 `tagDialog`（改名 / 删除 / 换分组）。侧栏和窗口用同一个 `tagListHTML(editing)`，改完调 `renderSide()` 两边一起更新。
 - 拖动排序用通用的 `data-sort-kind / data-sort-id / data-sort-zone`，松手后在 `onSortDone()` 里保存；手机上长按才开始拖。
 - **版本号和缓存**：版本号是 `v大.功能.修补`（规则见 `docs/开发记录.md`）。GitHub Pages 让浏览器缓存 10 分钟，所以**改了 `style.css`、`app.js` 或 `config.js`，就要升版本号：改 `app.js` 的 `APP_VERSION`，并把 `index.html` 里三处 `?v=` 改成同一个版本号**，否则会出现新页面配旧程序、页面全乱的情况（2026-11-22 发生过）。然后在开发记录里补一条这个版本改了什么。
 
