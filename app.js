@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.12.0';
+const APP_VERSION = '0.12.1';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -861,7 +861,7 @@ function birthdayItem() {
     countdown: true, memorial: false, remind: L.remind ?? null, remindSeen: L.remindSeen || '', entries: [] } : null;
 }
 // 时间轴上的全部日子：生日 + 自己记的 + 现场的演出（演出由 showItem() 生成，不另外存）
-const allDays = () => { const b = birthdayItem(); return [...(b ? [b] : []), ...state.days, ...state.shows.map(showItem)]; };
+const allDays = () => { const b = birthdayItem(); return [...(b ? [b] : []), ...state.days, ...state.shows.filter(attended).map(showItem)]; };
 const annById = id => allDays().find(a => a.id === id);
 // 名称可以有好几行；只能放一行的地方用第一行
 const annName = a => (a.title || '').split('\n').find(l => l.trim()) || '';
@@ -869,7 +869,8 @@ const annName = a => (a.title || '').split('\n').find(l => l.trim()) || '';
 // 演出的分类（音乐剧、乐队……）直接就是时间轴的分类；另外有一个“现场”= 所有演出
 function dayGroups() {
   const order = state.prefs.dayGroupOrder || [];
-  const all = [...new Set([...(state.shows.length ? [LIVE_GROUP] : []), ...state.days.map(a => a.group), ...state.shows.map(s => s.category)].filter(Boolean))];
+  const shows = state.shows.filter(attended);
+  const all = [...new Set([...(shows.length ? [LIVE_GROUP] : []), ...state.days.map(a => a.group), ...shows.map(s => s.category)].filter(Boolean))];
   const idx = g => { const i = order.indexOf(g); return i < 0 ? Infinity : i; };
   return all.sort((a, b) => idx(a) - idx(b) || (b === LIVE_GROUP) - (a === LIVE_GROUP) || a.localeCompare(b, 'zh'));   // 没排过时“现场”在最前
 }
@@ -1516,7 +1517,8 @@ async function saveLife() {
        city, venue 剧场, seat 座位号, tags / cast 阵容 / guests 嘉宾 / brands 厂牌 / friends 同行好友: [文字],
        rating 0.5–5（null 没评分）, price 票价, paid 实付, other 其它（数字，null 没填）, currency 货币,
        channel 渠道, duration 分钟（null 按 120 算）, setlist 歌单（一行一首）, note 备注,
-       entries 关联的手记 id, createdAt, updatedAt }
+       status 状态（'' 正常 / SHOW_STATUS 里的一种：没去成，v0.12.1）, entries 关联的手记 id, createdAt, updatedAt }
+   没去成的演出（已取消 / 未赴约 / 延期）留在现场列表里，但不上时间轴、不算进统计。
    不存海报、票根等图片（免费版空间有限）。
    时间轴：每场演出自动出现在时间轴上（showItem()，不复制到 anniversaries）。演出的分类就是时间轴的分类，
    另外时间轴多一个“现场”分类 = 所有演出。以后的演出出现在“今日 → 倒数日”。
@@ -1529,10 +1531,14 @@ const SHOW_PICKS = ['🎭', '🎵', '🎸', '🎤', '🎻', '🎹', '🥁', '�
 const SHOW_LISTS = { tags: '标签', cast: '阵容', guests: '嘉宾', brands: '厂牌', friends: '同行好友' };
 const CURRENCIES = ['CNY', 'GBP', 'USD', 'EUR', 'JPY', 'HKD', 'KRW', 'TWD'];
 const DEFAULT_MINUTES = 120;
+const SHOW_STATUS = { cancelled: '已取消', missed: '未赴约', postponed: '延期' };
+const attended = s => !s.status;   // 正常（去了 / 还没到）的演出
+const statusTag = s => s.status ? `<span class="lv-status">${SHOW_STATUS[s.status]}</span>` : '';
 
 function normalizeShow(raw) {
   const s = { name: '', work: '', category: '', emoji: '', city: '', venue: '', seat: '', rating: null, price: null, paid: null, other: null,
-    currency: 'CNY', channel: '', duration: null, setlist: '', note: '', ...raw };
+    currency: 'CNY', channel: '', duration: null, setlist: '', note: '', status: '', ...raw };
+  if (!SHOW_STATUS[s.status]) s.status = '';
   Object.keys(SHOW_LISTS).forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
   if (!Array.isArray(s.entries)) s.entries = [];
   if (!/^\d{4}-\d{2}-\d{2}/.test(s.date || '')) s.date = todayKey() + 'T19:30';
@@ -1586,9 +1592,9 @@ function liveRowsHTML(list, selId) {
   for (const s of list) {
     const y = s.date.slice(0, 4), k = showDay(s);
     if (y !== year) { year = y; html += `<p class="lv-year">${y}</p>`; }
-    html += `<button type="button" class="lv-row${k > today ? ' future' : ''}" data-show="${s.id}" aria-current="${s.id === selId}">
+    html += `<button type="button" class="lv-row${s.status ? ' off' : k > today ? ' future' : ''}" data-show="${s.id}" aria-current="${s.id === selId}">
       <span class="lv-emoji" aria-hidden="true">${s.emoji ? esc(s.emoji) : '<i class="lv-dot"></i>'}</span>
-      <span class="ann-main"><span class="lv-when"><span>${showWhen(s)}</span><span class="lv-ago">${agoText(k, today)}</span></span>
+      <span class="ann-main"><span class="lv-when"><span>${showWhen(s)}</span><span class="lv-ago">${agoText(k, today)}</span>${statusTag(s)}</span>
       <span class="lv-name">${esc(showPlace(s))}</span></span></button>`;
   }
   return html;
@@ -1630,6 +1636,7 @@ function showDetailHTML(s, ctx) {
   if (!s) return '';
   const cur = esc(s.currency || 'CNY');
   const rows = [
+    ['状态', statusTag(s)],
     ['剧目 / 主题', esc(s.work)],
     ['时间', `${showWhen(s)} · ${agoText(showDay(s))}`],
     ['地点', esc([s.city, s.venue].filter(Boolean).join(' · '))],
@@ -1703,12 +1710,14 @@ function yearCalHTML(y, list) {
   return `<section class="st-section"><h3>观演日历</h3><div class="ycal">${html}</div></section>`;
 }
 function renderLStats() {
-  const all = state.shows;
+  const all = state.shows.filter(attended);   // 没去成的不算
   const years = [...new Set(all.map(s => s.date.slice(0, 4)))].sort().reverse();
   if (state.lstatsYear !== 'all' && !years.includes(state.lstatsYear)) state.lstatsYear = 'all';
   const Y = state.lstatsYear, list = Y === 'all' ? all : all.filter(s => s.date.startsWith(Y));
   setTitle('统计', Y === 'all' ? `一共 ${all.length} 场` : `${Y} 年 · ${list.length} 场`);
-  if (!all.length) { $('#timeline').innerHTML = `<div class="empty"><p>还没有记下任何演出。</p><button type="button" class="btn" id="show-new">记一场</button></div>`; return; }
+  const off = state.shows.filter(s => s.status && (Y === 'all' || s.date.startsWith(Y)));
+  const offHTML = off.length ? `<p class="muted lv-off">另有 ${off.length} 场没去成（${countBy(off, s => SHOW_STATUS[s.status]).map(([l, n]) => `${l} ${n}`).join(' · ')}），不算在统计里</p>` : '';
+  if (!all.length) { $('#timeline').innerHTML = `<div class="empty"><p>${off.length ? '还没有去过的演出。' : '还没有记下任何演出。'}</p>${offHTML}<button type="button" class="btn" id="show-new">记一场</button></div>`; return; }
   const cell = (lab, num, unit, cls = '') => `<div class="st-cell ${cls}"><div class="lab">${lab}</div><div class="num">${num}<small>${unit}</small></div></div>`;
   const hours = list.reduce((h, s) => h + (s.duration ?? DEFAULT_MINUTES), 0) / 60;
   // 花费：不同货币分开算。总花费 = 实付（没填就用票价）+ 其它
@@ -1731,7 +1740,7 @@ function renderLStats() {
     <div class="yr-tabs" role="group" aria-label="统计范围"><button type="button" data-lyear="all" aria-pressed="${Y === 'all'}">全部</button>${years.map(y => `<button type="button" data-lyear="${y}" aria-pressed="${Y === y}">${y}</button>`).join('')}</div>
     <section class="st-section"><h3>${Y === 'all' ? '全部' : Y + ' 年'}</h3>
       <div class="st-grid lv-sum">${cell('演出', list.length, '场', 'lead')}${cell('阵容', uniqCI(list.flatMap(s => [...s.cast, ...s.guests])), '人')}${cell('剧目 / 主题', uniqCI(list.map(s => s.work)), '部')}
-        ${cell('城市', uniqCI(list.map(s => s.city)), '个')}${cell('剧场', uniqCI(list.map(s => s.venue)), '个')}${cell('时长 · 约', fmtN(Math.round(hours)), '小时')}</div>
+        ${cell('城市', uniqCI(list.map(s => s.city)), '个')}${cell('剧场', uniqCI(list.map(s => s.venue)), '个')}${cell('时长 · 约', fmtN(Math.round(hours)), '小时')}</div>${offHTML}
     </section>
     <section class="st-section"><h3>花费</h3>${money}</section>
     <section class="st-section"><h3>${Y === 'all' ? '每年场次' : '每月场次'}</h3>${chart}</section>
@@ -1777,6 +1786,8 @@ function openShowEditor(s, isNew) {
     ${f('sf-work', '剧目 / 主题', s.work, 'list="sf-works"')}${dlHTML('sf-works', showPool('work'))}
     <label class="dialog-label" for="sf-date">日期和时间</label>
     <input type="datetime-local" id="sf-date" class="dialog-input" value="${esc(s.date)}">
+    <label class="dialog-label" for="sf-status">状态</label>
+    <select id="sf-status" class="dialog-input">${[['', '正常'], ...Object.entries(SHOW_STATUS)].map(([v, l]) => `<option value="${v}"${s.status === v ? ' selected' : ''}>${l}${v ? '（没去成，不上时间轴、不算进统计）' : ''}</option>`).join('')}</select>
     <div class="sf-cols"><div>${f('sf-city', '城市', s.city, 'list="sf-cities"')}</div><div>${f('sf-venue', '剧场', s.venue, 'list="sf-venues"')}</div></div>
     ${dlHTML('sf-cities', showPool('city'))}${dlHTML('sf-venues', showPool('venue'))}
     <div class="sf-cols"><div>${f('sf-cat', '分类', s.category, 'list="sf-cats" placeholder="比如：音乐剧、乐队"')}</div><div>${f('sf-seat', '座位号', s.seat)}</div></div>
@@ -1861,9 +1872,9 @@ function readShowForm() {
     city: txt('#sf-city'), venue: txt('#sf-venue'), seat: txt('#sf-seat'), category: txt('#sf-cat').replace(/^#/, ''),
     rating: ed.rating || null, price: num('#sf-price'), paid: num('#sf-paid'), other: num('#sf-other'),
     currency: txt('#sf-cur').toUpperCase() || 'CNY', channel: txt('#sf-channel'), duration: dur ? Math.round(dur) : null,
-    setlist: $('#sf-setlist').value.replace(/\s+$/, ''), note: txt('#sf-note'), entries: [...ed.sel] };
+    setlist: $('#sf-setlist').value.replace(/\s+$/, ''), note: txt('#sf-note'), status: $('#sf-status').value, entries: [...ed.sel] };
 }
-const SHOW_KEYS = ['emoji', 'name', 'work', 'date', 'city', 'venue', 'seat', 'category', 'rating', 'price', 'paid', 'other', 'currency', 'channel', 'duration', 'setlist', 'note', ...Object.keys(SHOW_LISTS)];
+const SHOW_KEYS = ['emoji', 'name', 'work', 'date', 'city', 'venue', 'seat', 'category', 'rating', 'price', 'paid', 'other', 'currency', 'channel', 'duration', 'setlist', 'note', 'status', ...Object.keys(SHOW_LISTS)];
 function showDirty() {
   const ed = state.dEditing, now = readShowForm();
   const pick = o => JSON.stringify(SHOW_KEYS.map(k => o[k] ?? null));
@@ -2060,7 +2071,7 @@ function renderReader() {
     ${e.audios.length ? `<div class="audio-list">${audiosHTML(e.audios, false)}</div>` : ''}
     ${e.links.length ? `<div class="link-list">${linksHTML(e.links, false)}</div>` : ''}
     ${anns.length ? `<div class="rd-anns"><p class="d-label">关联的时间轴</p>${anns.map(a => `<button type="button" class="rd-ann" data-goann="${a.id}">${a.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(a.emoji)}</span>` : ''}<span class="ann-main"><span class="td-title">${esc(annName(a))}</span><span class="ann-sub">${fmtFull(a.date)}</span></span></button>`).join('')}</div>` : ''}
-    ${shows.length ? `<div class="rd-anns"><p class="d-label">关联的现场</p>${shows.map(s => `<button type="button" class="rd-ann" data-goshow="${s.id}">${s.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(s.emoji)}</span>` : ''}<span class="ann-main"><span class="td-title">${esc(showPlace(s))}</span><span class="ann-sub">${showWhen(s)}</span></span></button>`).join('')}</div>` : ''}
+    ${shows.length ? `<div class="rd-anns"><p class="d-label">关联的现场</p>${shows.map(s => `<button type="button" class="rd-ann" data-goshow="${s.id}">${s.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(s.emoji)}</span>` : ''}<span class="ann-main"><span class="td-title">${esc(showPlace(s))}</span><span class="ann-sub">${showWhen(s)}${s.status ? ' · ' + SHOW_STATUS[s.status] : ''}</span></span></button>`).join('')}</div>` : ''}
     <div class="sheet-foot"><span>${countWords(e.title + ' ' + e.body)} 字</span><span>${e.updatedAt ? '上次修改 ' + fmtEdited(e.updatedAt) : ''}</span></div>
   </article>`;
   hydrate(tl);

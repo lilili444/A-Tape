@@ -63,7 +63,8 @@
   { id, date: 'YYYY-MM-DDTHH:MM', name /* 演出名 */, work /* 剧目 / 主题 */, category /* 分类 */, emoji,
     city, venue /* 剧场 */, seat, tags, cast /* 阵容 */, guests /* 嘉宾 */, brands /* 厂牌 */, friends /* 同行好友 */ /* 这五个都是文字数组，和手记的标签无关 */,
     rating /* 0.5–5，null 没评 */, price /* 票价 */, paid /* 实付 */, other /* 其它 */ /* 数字或 null */, currency /* 'CNY' 等 */,
-    channel /* 渠道 */, duration /* 分钟，null 按 120 */, setlist /* 歌单，一行一首 */, note, entries /* 关联的手记 id */, createdAt, updatedAt }
+    channel /* 渠道 */, duration /* 分钟，null 按 120 */, setlist /* 歌单，一行一首 */, note,
+    status /* '' 正常 | 'cancelled' 已取消 | 'missed' 未赴约 | 'postponed' 延期（v0.12.1）：没去成的不上时间轴、不算进统计 */, entries /* 关联的手记 id */, createdAt, updatedAt }
   ```
   旧数据缺的字段由 `normalizeShow()` 补。不存海报 / 票根图片（Lili 决定，省空间）。
   出生日期存在 meta：`{ key: 'life', birth, lifespan, remind?, remindSeen? }`，生日由它自动生成（`birthdayItem()`，不存数据库）。天数当天算 0。
