@@ -677,15 +677,9 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 
 /* ---------- 现场（v0.12） ----------
    电脑：左边列表 + 右边详情（和时间轴一样）；手机：一栏，点开进详情页。统计和手记统计页同一套样式。 */
-.side.live-mode .sec:not(#sec-backup):not(#sec-lviews):not(#sec-lfilter):not(#sec-theme) { display: none; }
-.side:not(.live-mode) #sec-lviews, .side:not(.live-mode) #sec-lfilter { display: none; }
-#lcat-label { margin-top: 22px; }
-#lcat-label[hidden] { display: none; }
-.lv-search input { width: 100%; border: 0; border-bottom: 1px solid var(--rule); background: transparent; font-size: 15px; padding: 6px 2px; }
-.lv-search input:focus { outline: none; border-bottom-color: var(--ink); }
-.lv-search input::placeholder { color: var(--faint); }
-.chips.lv-tags { margin-top: 0; gap: 16px; }
-.chips.lv-tags button { font-size: 13px; }
+.side.live-mode .sec:not(.lsec):not(#sec-backup):not(#sec-theme) { display: none; }
+.side:not(.live-mode) .lsec { display: none; }
+.lsec[hidden] { display: none; }
 .lv-year { margin: 22px 0 0; font-family: var(--font-display); font-size: 22px; font-variant-numeric: lining-nums; color: var(--ink-soft); }
 .lv-row { width: 100%; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; align-items: start; border: 0; border-bottom: 1px solid var(--rule); background: none; padding: 12px 0; text-align: left; }
 .lv-row:last-child { border-bottom: 0; }
@@ -704,24 +698,29 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .lv-cardwrap { max-width: none; }
 .lv-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; align-items: start; }
 .lv-cards .lv-year, .lv-cards .empty { grid-column: 1 / -1; margin-bottom: -4px; }
-.lv-card { --c-bg: var(--sheet); --c-fg: var(--ink); display: grid; grid-template-columns: 34% minmax(0, 1fr); gap: 16px; align-items: start; width: 100%; padding: 14px; border: 1px solid var(--rule); border-radius: 14px; background: var(--c-bg); color: var(--c-fg); text-align: left; box-shadow: 0 1px 3px rgba(var(--shadow), .08); }
+.lv-card { --c-bg: var(--sheet); --c-bg2: var(--c-bg); --c-fg: var(--ink); display: grid; grid-template-columns: 34% minmax(0, 1fr); gap: 16px; align-items: stretch; width: 100%; padding: 14px; border: 1px solid var(--rule); border-radius: 14px; background: linear-gradient(180deg, var(--c-bg), var(--c-bg2)); color: var(--c-fg); text-align: left; box-shadow: 0 1px 3px rgba(var(--shadow), .08); }
 .lv-card.colored { border-color: transparent; }
 .lv-card:hover { box-shadow: 0 4px 14px rgba(var(--shadow), .16); }
 .lv-card.off { opacity: .55; }
 .lc-poster { display: grid; place-items: center; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--c-fg) 8%, transparent); }
 .lc-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .lc-emoji { font-size: 44px; line-height: 1; }
-.lc-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+/* 卡片和海报一样高：文字那一栏不撑高卡片（height 0 + min-height 100% = 跟着海报那一栏的高度） */
+.lc-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; height: 0; min-height: 100%; overflow: hidden; }
 .lc-name { font-size: 17px; font-weight: 600; line-height: 1.4; margin-bottom: 2px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .lc-row { display: grid; grid-template-columns: 17px minmax(0, 1fr); gap: 7px; align-items: start; font-size: 14px; line-height: 1.45; }
-.lc-row > span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.lc-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lc-body > * { flex-shrink: 0; }
 .lc-i { width: 16px; height: 16px; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
-.lc-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.lc-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: auto; padding-top: 6px; }
+.lv-card .stars i { color: color-mix(in srgb, var(--c-fg) 25%, transparent); font-size: 14px; }
+.lv-card .stars i.on { color: var(--c-fg); }
+.lv-card .stars i.half { background: linear-gradient(90deg, var(--c-fg) 50%, color-mix(in srgb, var(--c-fg) 25%, transparent) 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .lc-ago { padding: 3px 12px; border-radius: 999px; background: color-mix(in srgb, var(--c-fg) 12%, transparent); font-size: 13px; }
 .lv-card .lv-status { color: inherit; border-color: color-mix(in srgb, var(--c-fg) 35%, transparent); }
 /* 详情页顶部的海报 */
 #timeline > .lv-detail { max-width: 720px; }   /* 卡片视图点开的详情：单独一页，不要太宽 */
-.lv-hero { --c-bg: var(--sheet); display: flex; justify-content: center; margin: 8px 0 0; padding: 18px; border-radius: 14px; background: var(--c-bg); border: 1px solid var(--rule); }
+.lv-hero { --c-bg: var(--sheet); --c-bg2: var(--c-bg); display: flex; justify-content: center; margin: 8px 0 0; padding: 18px; border-radius: 14px; background: linear-gradient(180deg, var(--c-bg), var(--c-bg2)); border: 1px solid var(--rule); }
 .lv-hero.colored { border-color: transparent; }
 .lv-hero img { display: block; max-width: 100%; max-height: 360px; border-radius: 6px; cursor: zoom-in; box-shadow: 0 2px 10px rgba(0, 0, 0, .18); }
 /* 详情 */
@@ -751,14 +750,14 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 /* 编辑演出：海报和卡片颜色 */
 .sf-look { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 28px; margin-bottom: 20px; }
 .sf-poster { display: flex; align-items: flex-end; gap: 12px; }
-.sf-prev { --c-bg: var(--paper); --c-fg: var(--ink); display: grid; place-items: center; width: 96px; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: var(--c-bg); border: 1px solid var(--rule); }
+.sf-prev { --c-bg: var(--paper); --c-bg2: var(--c-bg); --c-fg: var(--ink); display: grid; place-items: center; width: 96px; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: linear-gradient(180deg, var(--c-bg), var(--c-bg2)); border: 1px solid var(--rule); }
 .sf-prev.colored { border-color: transparent; }
 .sf-prev img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; }
 .sf-prev .lc-emoji { font-size: 34px; }
 .sf-acts { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .sf-acts .text-btn { padding: 0; }
 .sf-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
-.sf-sample { --c-bg: var(--paper); --c-fg: var(--ink); width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--rule); background: var(--c-bg); color: var(--c-fg); font-size: 14px; }
+.sf-sample { --c-bg: var(--paper); --c-bg2: var(--c-bg); --c-fg: var(--ink); width: 100%; padding: 14px 12px; border-radius: 8px; border: 1px solid var(--rule); background: linear-gradient(180deg, var(--c-bg), var(--c-bg2)); color: var(--c-fg); font-size: 14px; }
 .sf-sample.colored { border-color: transparent; }
 .sf-color { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-soft); }
 .sf-color input { width: 34px; height: 26px; padding: 0; border: 1px solid var(--rule); border-radius: 6px; background: none; cursor: pointer; }
@@ -890,10 +889,11 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   /* 现场 */
   .lbar { grid-template-columns: repeat(5, 1fr); }   /* ‹手记 现场 统计 视图 设置 */
   .lv-cards { grid-template-columns: 1fr; gap: 12px; }
-  .lv-card { gap: 12px; padding: 12px; }
-  .lc-name { font-size: 16px; }
+  .lv-card { gap: 12px; padding: 12px; grid-template-columns: 38% minmax(0, 1fr); }
+  .lc-name { font-size: 15px; }
+  .lc-row { font-size: 13px; gap: 6px; grid-template-columns: 15px minmax(0, 1fr); }
+  .lc-i { width: 14px; height: 14px; }
   .sf-look { grid-template-columns: 1fr; gap: 16px; }
-  .lv-search input { font-size: 16px; }
   .lv-stats { grid-template-columns: 1fr; }
   .ycal { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; }
   .sf-money { grid-template-columns: 1fr 1fr; }

@@ -13,7 +13,7 @@
 ## 项目是什么
 
 - 三个板块：**手记**（日记）、**时间轴**（纪念日 / 倒数日，v0.6 起，代码里叫 `section: 'days'`，页面 `dview`：list 时间轴 / today 今日 / life 人生 / cal 日历（v0.11.1 起侧栏里时间轴排在今日前面））。日历在电脑上是侧栏里的小日历（`renderDaysSideCal`），只有手机才是单独一页（`renderDCal`）。时间轴列表不显示 emoji，详情页显示（v0.8）。时间轴列表只放已经过去的日子，按日期分组。
-  **现场**（v0.12，`section: 'live'`，页面 `lview`：list 现场 / stats 统计）：演出记录，有列表 / 卡片两种显示（`state.lmode`，v0.13）：列表在电脑上是左边列表右边详情，卡片是铺满的卡片、点开详情单独一页（`state.lopen`）。侧栏 `#sec-lfilter` 放“列表 / 卡片”和分类（手机在顶部“视图”面板）。手机顶部栏 ‹手记 / 现场 / 统计 / 视图 / 设置。演出**自动出现在时间轴上**：`showItem()` 把演出变成时间轴条目（id 是 `show:演出id`，`allDays()` 里加进去，不存进 anniversaries）；演出的分类就是时间轴分类，另外有一个固定的“现场”分类 = 所有演出（`LIVE_GROUP`、`inDGroups()`）。编辑演出和编辑日子共用 `state.dEditing`（`kind: 'show'`）。
+  **现场**（v0.12，`section: 'live'`，页面 `lview`：list 现场 / stats 统计）：演出记录，有列表 / 卡片两种显示（`state.lmode`，v0.13）：列表在电脑上是左边列表右边详情，卡片是铺满的卡片、点开详情单独一页（`state.lopen`）。侧栏里现场自己的几块都有 `class="lsec"`：`#sec-lsearch` 搜索、`#sec-lmode` 视图（列表 / 卡片）、`#sec-lcats` 分类、`#sec-ltags` 标签（v0.13.1，后三块可以收起；手机在顶部“视图”面板）。手机顶部栏 ‹手记 / 现场 / 统计 / 视图 / 设置。演出**自动出现在时间轴上**：`showItem()` 把演出变成时间轴条目（id 是 `show:演出id`，`allDays()` 里加进去，不存进 anniversaries）；演出的分类就是时间轴分类，另外有一个固定的“现场”分类 = 所有演出（`LIVE_GROUP`、`inDGroups()`）。编辑演出和编辑日子共用 `state.dEditing`（`kind: 'show'`）。
   三个板块的数据放在一起，界面分开设计。
 - 纯静态网页，部署在 GitHub Pages：<https://lilili444.github.io/A-Tape/>（main 分支根目录，推送后 1～3 分钟生效）。
 - 后端是 Supabase 免费版（项目网址写在 `config.js` 里）。
@@ -65,7 +65,7 @@
     rating /* 0.5–5，null 没评 */, price /* 票价 */, paid /* 实付 */, other /* 其它 */ /* 数字或 null */, currency /* 'CNY' 等 */,
     channel /* 渠道 */, duration /* 分钟，null 按 120 */, setlist /* 歌单，一行一首 */, note,
     status /* '' 正常 | 'cancelled' 已取消 | 'missed' 未赴约 | 'postponed' 延期（v0.12.1）：没去成的不上时间轴、不算进统计 */,
-    poster /* 海报：photos 桶里的照片 id，null 没有（v0.13） */, bg, fg /* 卡片背景色 / 文字色 '#rrggbb'，'' = 跟随配色；fg 空时由 autoFg() 按背景配 */,
+    poster /* 海报：photos 桶里的照片 id，null 没有（v0.13） */, bg, bg2, fg /* 卡片渐变的上 / 下颜色、文字色 '#rrggbb'，'' = 跟随配色；bg2 空时由 shiftColor() 从 bg 配，fg 空时由 autoFg() 按背景配（v0.13.1） */,
     entries /* 关联的手记 id */, createdAt, updatedAt }
   ```
   旧数据缺的字段由 `normalizeShow()` 补。海报（v0.13）压缩到长边 1200px，和日记照片放在同一个 `photos` 桶（所以备份不用改桶）；换掉、去掉、删除演出时删旧文件，没保存就关掉编辑时删掉刚上传的。“导出备份”和备份仓库的 `make-import.mjs` 都要把海报算进 `photos`。不存票根等其它图片。
@@ -79,7 +79,7 @@
 - `app.js` 最上面的 **`Store` 是唯一碰 Supabase 的地方**（`all / put / putMany / del / putPhoto / photoURL / delPhoto / photoData / putMedia / mediaURL / delMedia / mediaData`）。界面代码只调用 Store，不要在别处直接用 supabase 客户端（登录除外）。
 - 写入失败不能丢内容：保存失败时编辑页保持打开并提示，参考 `saveEditor()`。
 - 界面文字全部中文，按钮写清楚会发生什么。
-- 视觉只用 `:root` 里的变量（`--paper --sheet --ink --ink-soft --rule --accent --danger --faint --title`、阴影 `rgba(var(--shadow), 透明度)`、`--font-display --font-body`），不要硬写新颜色。**例外**（v0.13，Lili 要的）：现场卡片和详情海报底色用每场演出自己的 `--c-bg / --c-fg`（`colorStyle()`），换配色主题也不变；没设颜色时回到主题变量。
+- 视觉只用 `:root` 里的变量（`--paper --sheet --ink --ink-soft --rule --accent --danger --faint --title`、阴影 `rgba(var(--shadow), 透明度)`、`--font-display --font-body`），不要硬写新颜色。**例外**（v0.13，Lili 要的）：现场卡片和详情海报底色用每场演出自己的 `--c-bg / --c-bg2 / --c-fg`（上下渐变）（`colorStyle()`），换配色主题也不变；没设颜色时回到主题变量。
 - **配色主题**（v0.10）：手帐 / 试卷 / 杂志 / 暗黑（内部名字 `paper / white / sepia / night`，是最早的叫法，改显示名不要改它们）。`style.css` 顶部 `:root[data-theme="…"]` 只换颜色变量；`app.js` 的 `THEMES` / `applyTheme()` 切换，存在 localStorage（`journal:theme`，每台设备各自记）；`index.html` 开头有一小段脚本在样式加载前先套上主题。加新颜色时每个主题都要给值，否则夜晚主题会看不清。
 - 电脑侧栏的“视图 / 日记本 / 标签 / 配色”可以点名字收起（`data-collapse`，存在 localStorage；“配色”默认收起，`data-collapse-default="shut"`）；手机面板里始终展开。
 - 手机版：顶部 6 个按钮（视图 / 日记本 / 标签 / 搜索 / 统计 / 设置；时间轴板块是 ‹手记 / 时间轴 / 今日 / 人生 / 日历 / 设置；现场板块是 ‹手记 / 现场 / 统计 / 视图 / 设置），点开才展开面板；面板里显示的是侧栏的同一块 DOM（`openMPanel` 把它搬过去，关闭时 `restoreSide` 搬回来），所以电脑和手机共用一套功能代码。

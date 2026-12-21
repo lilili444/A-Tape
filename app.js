@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.13.0';
+const APP_VERSION = '0.13.1';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -558,7 +558,14 @@ function renderSide() {
   const cats = countBy(state.shows, s => s.category);
   $('#lcat-list').innerHTML = cats.length ? [['', '全部', state.shows.length], ...cats.map(([c, n]) => [c, c, n])].map(([c, label, n]) =>
     `<li><button type="button" data-lcat="${esc(c)}" aria-current="${inList && (c ? state.lcats.includes(c) : !state.lcats.length)}"><span>${esc(label)}</span><span class="n">${n}</span></button></li>`).join('') : '';
-  $('#lcat-label').hidden = !cats.length;
+  $('#sec-lcats').hidden = !cats.length;
+  // 标签：可以多选，要同时有（和手记的标签一样排成一片）
+  const ltags = countBy(state.shows, s => s.tags);
+  $('#ltag-list').innerHTML = ltags.map(([g, n]) => { const on = inList && state.ltags.includes(g);
+    return `<li><button type="button" data-ltag="${esc(g)}" aria-pressed="${on}" title="${on ? '再点一次取消' : '只看有这个标签的演出'}">${esc(g)}<span class="n">（${n}）</span></button></li>`; }).join('');
+  $('#sec-ltags').hidden = !ltags.length;
+  const ls = $('#live-search');
+  if (document.activeElement !== ls) ls.value = state.lquery;
 
   $('#views').innerHTML = VIEWS.map(v =>
     `<li><button type="button" data-view="${v.id}" aria-current="${state.page === 'journal' && state.view === v.id}"><span>${v.label}</span></button></li>`).join('');
@@ -1530,7 +1537,8 @@ async function saveLife() {
        rating 0.5–5（null 没评分）, price 票价, paid 实付, other 其它（数字，null 没填）, currency 货币,
        channel 渠道, duration 分钟（null 按 120 算）, setlist 歌单（一行一首）, note 备注,
        status 状态（'' 正常 / SHOW_STATUS 里的一种：没去成，v0.12.1）, entries 关联的手记 id, createdAt, updatedAt,
-       poster 海报（photos 桶里的照片 id，null 没有）, bg / fg 卡片的背景色 / 文字色（'#rrggbb'，'' 跟随配色）（v0.13） }
+       poster 海报（photos 桶里的照片 id，null 没有）, bg / fg 卡片的背景色 / 文字色（'#rrggbb'，'' 跟随配色）（v0.13）,
+       bg2 渐变的第二个颜色（v0.13.1，'' = 由 bg 自动配一个） }
    没去成的演出（已取消 / 未赴约 / 延期）留在现场列表里，但不上时间轴、不算进统计。
    海报（v0.13）：和手记照片放在同一个 photos 桶，压缩到长边 1200px。不存票根等其它图片。
    时间轴：每场演出自动出现在时间轴上（showItem()，不复制到 anniversaries）。演出的分类就是时间轴的分类，
@@ -1551,14 +1559,19 @@ const statusTag = s => s.status ? `<span class="lv-status">${SHOW_STATUS[s.statu
 /* ----- 海报和卡片颜色（v0.13） ----- */
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const POSTER_MAX = 1200;   // 海报长边，一张大约 100–200KB
-// 文字色没选时：背景深就用浅字，背景浅就用深字
-function autoFg(bg) {
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(bg.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.25 ? '#262421' : '#f7f4ee';
+// 文字色没选时：背景（渐变两个颜色的平均）深就用浅字，浅就用深字
+const lum = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const autoFg = (bg, bg2 = bg) => (lum(bg) + lum(bg2)) / 2 > 0.25 ? '#262421' : '#f7f4ee';
+// 渐变的第二个颜色没选时：色相挪一点，深色变亮一点、浅色变暗一点
+function shiftColor(hex) {
+  let [h, s, l] = rgbToHsl(...[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
+  l = l < 0.5 ? Math.min(l + 0.14, 0.62) : Math.max(l - 0.1, 0.3);
+  return hslToHex((h + 18) % 360, Math.min(s + 0.06, 0.6), l);
 }
-const showFg = s => s.fg || (s.bg ? autoFg(s.bg) : '');
-const colorStyle = s => s.bg ? ` style="--c-bg:${s.bg};--c-fg:${showFg(s)}"` : '';
-// 从海报里取一个主色当卡片背景：缩成 40×40，按颜色分组，取最多（鲜艳的多算一点）的一组，再调得柔和一点
+const showBg2 = s => s.bg2 || (s.bg ? shiftColor(s.bg) : '');
+const showFg = s => s.fg || (s.bg ? autoFg(s.bg, showBg2(s)) : '');
+const colorStyle = s => s.bg ? ` style="--c-bg:${s.bg};--c-bg2:${showBg2(s)};--c-fg:${showFg(s)}"` : '';
+// 从海报里取卡片的渐变色：上半部分一个、下半部分一个。缩成 40×40，按颜色分组，取最多（鲜艳的多算一点）的一组，再调得柔和一点
 function posterColors(src) {
   return new Promise(resolve => {
     const img = new Image();
@@ -1567,19 +1580,22 @@ function posterColors(src) {
       c.width = n; c.height = n;
       const ctx = c.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, 0, 0, n, n);
-      const px = ctx.getImageData(0, 0, n, n).data, bins = new Map();
-      for (let i = 0; i < px.length; i += 4) {
-        const r = px[i], g = px[i + 1], b = px[i + 2];
-        const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0;
-        const k = (r >> 5) * 64 + (g >> 5) * 8 + (b >> 5), w = 1 + sat * 2;
-        const o = bins.get(k) || { w: 0, r: 0, g: 0, b: 0 };
-        o.w += w; o.r += r * w; o.g += g * w; o.b += b * w; bins.set(k, o);
-      }
-      const best = [...bins.values()].sort((x, y) => y.w - x.w)[0];
-      let [h, sl, l] = rgbToHsl(best.r / best.w, best.g / best.w, best.b / best.w);
-      sl = Math.min(sl, 0.55); l = Math.min(Math.max(l, 0.16), 0.86);
-      const bg = hslToHex(h, sl, l);
-      resolve({ bg, fg: autoFg(bg) });
+      const main = (y0, y1) => {
+        const px = ctx.getImageData(0, y0, n, y1 - y0).data, bins = new Map();
+        for (let i = 0; i < px.length; i += 4) {
+          const r = px[i], g = px[i + 1], b = px[i + 2];
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0;
+          const k = (r >> 5) * 64 + (g >> 5) * 8 + (b >> 5), w = 1 + sat * 2;
+          const o = bins.get(k) || { w: 0, r: 0, g: 0, b: 0 };
+          o.w += w; o.r += r * w; o.g += g * w; o.b += b * w; bins.set(k, o);
+        }
+        const best = [...bins.values()].sort((x, y) => y.w - x.w)[0];
+        let [h, sl, l] = rgbToHsl(best.r / best.w, best.g / best.w, best.b / best.w);
+        sl = Math.min(sl, 0.55); l = Math.min(Math.max(l, 0.16), 0.86);
+        return hslToHex(h, sl, l);
+      };
+      const bg = main(0, n / 2), bg2 = main(n / 2, n);
+      resolve({ bg, bg2, fg: autoFg(bg, bg2) });
     };
     img.onerror = () => resolve(null);
     img.src = src;
@@ -1611,7 +1627,7 @@ function normalizeShow(raw) {
     currency: 'CNY', channel: '', duration: null, setlist: '', note: '', status: '', ...raw };
   if (!SHOW_STATUS[s.status]) s.status = '';
   if (!s.poster) s.poster = null;
-  ['bg', 'fg'].forEach(k => { if (!HEX_RE.test(s[k] || '')) s[k] = ''; });
+  ['bg', 'bg2', 'fg'].forEach(k => { if (!HEX_RE.test(s[k] || '')) s[k] = ''; });
   Object.keys(SHOW_LISTS).forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
   if (!Array.isArray(s.entries)) s.entries = [];
   if (!/^\d{4}-\d{2}-\d{2}/.test(s.date || '')) s.date = todayKey() + 'T19:30';
@@ -1672,7 +1688,8 @@ function liveRowsHTML(list, selId) {
   }
   return html;
 }
-// 卡片视图：左边海报（没有海报就放 emoji），右边主要信息；颜色是这场演出自己的
+// 卡片视图：左边海报（没有海报就放 emoji），右边演出名、日期、地点、阵容（各一行）、已过去几天、评分。
+// 卡片和海报一样高；票价、座位只在详情里（v0.13.1，Lili 定的）。颜色是这场演出自己的渐变
 function cardsHTML(list) {
   if (!list.length) return liveRowsHTML(list);
   const today = todayKey();
@@ -1680,7 +1697,7 @@ function cardsHTML(list) {
   for (const s of list) {
     const y = s.date.slice(0, 4), k = showDay(s), n = dayDiff(k, today);
     if (y !== year) { year = y; html += `<p class="lv-year">${y}</p>`; }
-    const [, m, d] = k.split('-').map(Number), price = s.price ?? s.paid;
+    const [, m, d] = k.split('-').map(Number);
     const row = (ic, text) => text ? `<span class="lc-row">${icon(ic)}<span>${text}</span></span>` : '';
     html += `<button type="button" class="lv-card${s.bg ? ' colored' : ''}${s.status ? ' off' : ''}" data-show="${s.id}"${colorStyle(s)}>
       <span class="lc-poster">${s.poster ? `<img data-photo="${s.poster}" alt="" loading="lazy">` : `<span class="lc-emoji" aria-hidden="true">${esc(s.emoji || SHOW_EMOJI)}</span>`}</span>
@@ -1688,9 +1705,7 @@ function cardsHTML(list) {
         ${row('date', `${y}年${m}月${d}日 ${wkOf(k)} ${s.date.slice(11, 16)}`)}
         ${row('place', esc([s.city, s.venue].filter(Boolean).join(' ｜ ')))}
         ${row('cast', esc(s.cast.join(', ')))}
-        ${row('price', price != null ? `${fmtMoney(price)} ${esc(s.currency || 'CNY')}` : '')}
-        ${row('seat', esc(s.seat))}
-        <span class="lc-foot"><span class="lc-ago">${n === 0 ? '就是今天' : n > 0 ? `已过去 ${fmtN(n)} 天` : `还有 ${fmtN(-n)} 天`}</span>${statusTag(s)}</span>
+        <span class="lc-foot"><span class="lc-ago">${n === 0 ? '就是今天' : n > 0 ? `已过去 ${fmtN(n)} 天` : `还有 ${fmtN(-n)} 天`}</span>${s.rating ? starsHTML(s.rating) : ''}${statusTag(s)}</span>
       </span></button>`;
   }
   return html;
@@ -1717,12 +1732,8 @@ function renderLList() {
   const phone = isPhone(), card = state.lmode === 'card';
   if ((phone || card) && state.lopen && sel) { $('#timeline').innerHTML = showDetailHTML(sel, 'live'); return; }   // 手机、卡片视图：详情是单独一页
   state.lopen = false;
-  const chip = (attr, v, on, label) => `<button type="button" data-${attr}="${esc(v)}" aria-pressed="${on}">${esc(label)}</button>`;
-  const search = state.shows.length ? `<div class="lv-search"><label class="sr-only" for="live-search">搜索演出</label>
-    <input id="live-search" type="search" placeholder="搜索演出、演员、剧场、城市" value="${esc(state.lquery)}" autocomplete="off"></div>` : '';
-  const tagChips = tags.length ? `<div class="chips lv-tags" role="group" aria-label="标签">${tags.map(t => chip('ltag', t, state.ltags.includes(t), '#' + t)).join('')}</div>` : '';
-  // 分类和“列表 / 卡片”在侧栏（手机在“视图”面板）
-  const listHTML = `<div class="d-list${card ? ' lv-cardwrap' : ''}">${search}${tagChips}<div class="${card ? 'lv-cards' : 'lv-rows'}" id="live-rows">${liveListHTML(list)}</div></div>`;
+  // 搜索、“列表 / 卡片”、分类、标签都在侧栏（手机在“视图”面板）
+  const listHTML = `<div class="d-list${card ? ' lv-cardwrap' : ''}"><div class="${card ? 'lv-cards' : 'lv-rows'}" id="live-rows">${liveListHTML(list)}</div></div>`;
   $('#timeline').innerHTML = phone || card ? listHTML : `<div class="d-split">${listHTML}<div class="d-side">${sel ? showDetailHTML(sel, 'live') : ''}</div></div>`;
 }
 function starsHTML(r) {
@@ -1872,7 +1883,7 @@ function openShowEditor(s, isNew) {
   const lists = {};
   Object.keys(SHOW_LISTS).forEach(k => { lists[k] = [...s[k]]; });
   state.dEditing = { kind: 'show', s: { ...s, entries: [...sel] }, isNew, sel, lists, rating: s.rating, lkDay: showDay(s), lkDayTouched: false,
-    poster: s.poster, posterAdded: [], bg: s.bg, fg: s.fg, busy: '' };
+    poster: s.poster, posterAdded: [], bg: s.bg, bg2: s.bg2, fg: s.fg, fgSet: !!s.fg, busy: '' };
   const f = (id, label, value, extra = '') => `<label class="dialog-label" for="${id}">${label}</label><input id="${id}" class="dialog-input" value="${esc(value ?? '')}" autocomplete="off" ${extra}>`;
   $('#editor').innerHTML = `<div class="dialog ann-form show-form" role="dialog" aria-modal="true" aria-label="${isNew ? '记一场演出' : '编辑演出'}">
     <div class="af-top">
@@ -1922,22 +1933,23 @@ function openShowEditor(s, isNew) {
 // 编辑演出：海报 + 卡片颜色（预览就是卡片的样子）
 function renderShowLook() {
   const ed = state.dEditing;
-  const look = { bg: ed.bg, fg: ed.fg };
+  const look = { bg: ed.bg, bg2: ed.bg2, fg: ed.fg };
   $('#sf-poster').innerHTML = `<div class="sf-prev${ed.bg ? ' colored' : ''}"${colorStyle(look)}>
       ${ed.poster ? `<img data-photo="${ed.poster}" data-zoom="1" alt="海报">` : `<span class="lc-emoji" aria-hidden="true">${esc($('#af-emoji') ? $('#af-emoji').value || SHOW_EMOJI : SHOW_EMOJI)}</span>`}</div>
     <div class="sf-acts">${ed.busy ? `<span class="muted">${ed.busy}</span>` : `<button type="button" class="text-btn" id="sf-poster-pick">${ed.poster ? '换一张' : '＋ 选海报'}</button>
       ${ed.poster ? '<button type="button" class="text-btn" id="sf-poster-rm">去掉海报</button>' : ''}`}</div>`;
   $('#sf-colors').innerHTML = `<div class="sf-sample${ed.bg ? ' colored' : ''}" id="sf-sample"${colorStyle(look)}>${ed.bg ? '这场的颜色' : '跟随配色'}</div>
-    <label class="sf-color"><input type="color" id="sf-bg" value="${ed.bg || '#f4efe6'}"><span>背景</span></label>
-    <label class="sf-color"><input type="color" id="sf-fg" value="${ed.fg || (ed.bg ? autoFg(ed.bg) : '#262421')}"><span>文字</span></label>
+    <label class="sf-color"><input type="color" id="sf-bg" value="${ed.bg || '#f4efe6'}"><span>上</span></label>
+    <label class="sf-color"><input type="color" id="sf-bg2" value="${showBg2(look) || '#e6dccb'}"><span>下</span></label>
+    <label class="sf-color"><input type="color" id="sf-fg" value="${showFg(look) || '#262421'}"><span>文字</span></label>
     <div class="sf-acts">${ed.poster ? '<button type="button" class="text-btn" id="sf-auto">从海报取色</button>' : ''}${ed.bg ? '<button type="button" class="text-btn" id="sf-color-clear">恢复默认</button>' : ''}</div>`;
   hydrate($('#sf-poster'));
 }
 // 只更新颜色预览（拖取色器时不能重画，不然取色器会关掉）
 function paintShowLook() {
-  const ed = state.dEditing, fg = ed.fg || (ed.bg ? autoFg(ed.bg) : '');
+  const ed = state.dEditing, fg = showFg(ed), bg2 = showBg2(ed);
   ['#sf-sample', '.sf-prev'].forEach(q => { const el = $(q); if (!el) return;
-    el.classList.toggle('colored', !!ed.bg); el.style.setProperty('--c-bg', ed.bg); el.style.setProperty('--c-fg', fg); });
+    el.classList.toggle('colored', !!ed.bg); el.style.setProperty('--c-bg', ed.bg); el.style.setProperty('--c-bg2', bg2); el.style.setProperty('--c-fg', fg); });
   $('#sf-sample').textContent = ed.bg ? '这场的颜色' : '跟随配色';
 }
 async function pickPoster(file) {
@@ -1950,7 +1962,7 @@ async function pickPoster(file) {
     state.urls.set('p:' + id, { url: data, until: Date.now() + 3600 * 1000 });
     ed.posterAdded.push(id);
     ed.poster = id;
-    if (!ed.bg) { const c = await posterColors(data); if (c) { ed.bg = c.bg; ed.fg = ''; } }   // 还没设颜色：从海报取
+    if (!ed.bg) { const c = await posterColors(data); if (c) Object.assign(ed, { bg: c.bg, bg2: c.bg2, fg: '' }); }   // 还没设颜色：从海报取
   } catch (err) {
     toast(err.message && !/fetch|network/i.test(err.message) ? err.message : '海报没能上传，可能是网络断了', 5000);
   }
@@ -1961,7 +1973,7 @@ async function autoShowColors() {
   const ed = state.dEditing;
   const c = ed.poster && await posterColors(await fileURL('p', ed.poster));
   if (!c) { toast('没能读出海报的颜色'); return; }
-  ed.bg = c.bg; ed.fg = ''; renderShowLook();
+  Object.assign(ed, { bg: c.bg, bg2: c.bg2, fg: '' }); ed.fgSet = false; renderShowLook();
 }
 // 阵容、嘉宾等：一个个名字，回车或顿号、逗号分开；打字时提示以前填过的
 const TK_SPLIT = /[、,，;；\n]/;
@@ -2022,9 +2034,9 @@ function readShowForm() {
     rating: ed.rating || null, price: num('#sf-price'), paid: num('#sf-paid'), other: num('#sf-other'),
     currency: txt('#sf-cur').toUpperCase() || 'CNY', channel: txt('#sf-channel'), duration: dur ? Math.round(dur) : null,
     setlist: $('#sf-setlist').value.replace(/\s+$/, ''), note: txt('#sf-note'), status: $('#sf-status').value,
-    poster: ed.poster || null, bg: ed.bg || '', fg: ed.fg || '', entries: [...ed.sel] };
+    poster: ed.poster || null, bg: ed.bg || '', bg2: ed.bg ? ed.bg2 || '' : '', fg: ed.bg ? ed.fg || '' : '', entries: [...ed.sel] };
 }
-const SHOW_KEYS = ['emoji', 'name', 'work', 'date', 'city', 'venue', 'seat', 'category', 'rating', 'price', 'paid', 'other', 'currency', 'channel', 'duration', 'setlist', 'note', 'status', 'poster', 'bg', 'fg', ...Object.keys(SHOW_LISTS)];
+const SHOW_KEYS = ['emoji', 'name', 'work', 'date', 'city', 'venue', 'seat', 'category', 'rating', 'price', 'paid', 'other', 'currency', 'channel', 'duration', 'setlist', 'note', 'status', 'poster', 'bg', 'bg2', 'fg', ...Object.keys(SHOW_LISTS)];
 function showDirty() {
   const ed = state.dEditing, now = readShowForm();
   const pick = o => JSON.stringify(SHOW_KEYS.map(k => o[k] ?? null));
@@ -2932,8 +2944,8 @@ async function syncTags() {
 /* ---------- 手机：顶部按钮打开的面板 ----------
    面板里显示的就是侧栏里的同一块内容（搬过去，关掉时再搬回来），
    所以电脑和手机共用一套功能代码。 */
-const MPANELS = { views: ['sec-sections', 'sec-cal', 'sec-views'], nb: ['sec-nb'], tags: ['sec-tags'], search: ['sec-search'], backup: ['sec-backup'], lfilter: ['sec-lfilter'] };
-const SIDE_ORDER = ['sec-sections', 'sec-dviews', 'sec-dcal', 'sec-lviews', 'sec-lfilter', 'sec-cal', 'sec-search', 'sec-views', 'sec-nb', 'sec-tags', 'sec-stats', 'sec-backup'];
+const MPANELS = { views: ['sec-sections', 'sec-cal', 'sec-views'], nb: ['sec-nb'], tags: ['sec-tags'], search: ['sec-search'], backup: ['sec-backup'], lfilter: ['sec-lsearch', 'sec-lmode', 'sec-lcats', 'sec-ltags'] };
+const SIDE_ORDER = ['sec-sections', 'sec-dviews', 'sec-dcal', 'sec-lviews', 'sec-lsearch', 'sec-lmode', 'sec-lcats', 'sec-ltags', 'sec-cal', 'sec-search', 'sec-views', 'sec-nb', 'sec-tags', 'sec-stats', 'sec-backup'];
 function restoreSide() { const side = $('#side'); SIDE_ORDER.forEach(id => side.appendChild(document.getElementById(id))); }
 function openMPanel(name) {
   if (state.mpanel === name) { closeMPanel(); return; }
@@ -2984,7 +2996,7 @@ document.addEventListener('click', async ev => {
     if (t.id === 'sf-poster-pick') return $('#sf-poster-file').click();
     if (t.id === 'sf-poster-rm') { state.dEditing.poster = null; renderShowLook(); return; }
     if (t.id === 'sf-auto') return autoShowColors();
-    if (t.id === 'sf-color-clear') { Object.assign(state.dEditing, { bg: '', fg: '' }); renderShowLook(); return; }
+    if (t.id === 'sf-color-clear') { Object.assign(state.dEditing, { bg: '', bg2: '', fg: '', fgSet: false }); renderShowLook(); return; }
     if (t.matches('[data-rate]')) {   // 点一颗星 = 几星；再点同一颗 = 少半颗
       const ed = state.dEditing, k = +t.dataset.rate;
       ed.rating = ed.rating === k ? k - 0.5 : k;
@@ -3014,7 +3026,7 @@ document.addEventListener('click', async ev => {
   if (t.matches('[data-ltag]')) {
     const g = t.dataset.ltag;
     state.ltags = state.ltags.includes(g) ? state.ltags.filter(x => x !== g) : [...state.ltags, g];
-    state.lsel = null; renderMain(); return;
+    Object.assign(state, { section: 'live', lview: 'list', lsel: null, lopen: false }); render(); return;
   }
   if (t.matches('[data-show]')) {
     state.lsel = t.dataset.show;
@@ -3233,10 +3245,19 @@ document.addEventListener('input', ev => {
   if (t.id === 'search') { state.query = t.value; goJournal(); renderMain(); renderCalendar(); return; }
   if (t.id === 'tag-search') { state.tagQuery = t.value; renderSide(); return; }
   if (t.id === 'af-title') { fitAnnTitle(); return; }
-  if (t.id === 'live-search') { state.lquery = t.value; updateLiveRows(); return; }
-  if ((t.id === 'sf-bg' || t.id === 'sf-fg') && state.dEditing) {   // 卡片颜色：只改了背景时，文字色自动配
+  if (t.id === 'live-search') {   // 搜索框在侧栏：只换列表，不动输入框
+    state.lquery = t.value;
+    if (state.lview !== 'list' || state.lopen || !$('#live-rows')) { Object.assign(state, { section: 'live', lview: 'list', lopen: false }); renderMain(); }
+    else updateLiveRows();
+    return;
+  }
+  if (/^sf-(bg|bg2|fg)$/.test(t.id) && state.dEditing) {   // 卡片颜色：没自己选文字色时，文字色跟着背景自动配
     const ed = state.dEditing;
-    if (t.id === 'sf-bg') { ed.bg = t.value; if (!ed.fgSet) ed.fg = ''; } else { ed.fg = t.value; ed.fgSet = true; if (!ed.bg) ed.bg = $('#sf-bg').value; }
+    if (!ed.bg) ed.bg = $('#sf-bg').value;
+    if (t.id === 'sf-bg') ed.bg = t.value;
+    else if (t.id === 'sf-bg2') ed.bg2 = t.value;
+    else { ed.fg = t.value; ed.fgSet = true; }
+    if (!ed.fgSet) ed.fg = '';
     paintShowLook(); return;
   }
   if (t.matches('[data-tk]') && state.dEditing) {   // 阵容等：打了顿号、逗号就分成一个个名字
@@ -3265,7 +3286,7 @@ document.addEventListener('change', async ev => {
     if (t.id === 'lk-day' && t.value) { ed.lkDay = t.value; ed.lkDayTouched = true; renderAnnLinks(); $('#lk-day').focus(); return; }
     if (ed.kind === 'show') {
       if (t.id === 'sf-poster-file') { const f = t.files[0]; t.value = ''; if (f) pickPoster(f); return; }
-      if (t.id === 'sf-bg' || t.id === 'sf-fg') { renderShowLook(); return; }   // 选完颜色：按钮跟着更新
+      if (/^sf-(bg|bg2|fg)$/.test(t.id)) { renderShowLook(); return; }   // 选完颜色：按钮跟着更新
       if (t.id === 'sf-date' && t.value && !ed.lkDayTouched) { ed.lkDay = t.value.slice(0, 10); renderAnnLinks(); }
       if (t.id === 'sf-work') autofillShow(t.value.trim());
       return;
