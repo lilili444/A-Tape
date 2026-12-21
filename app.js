@@ -1,8 +1,8 @@
 /* ============================================================
-   一卷磁带 · 程序逻辑（手记 + 纪念日）
+   一卷磁带 · 程序逻辑（手记 + 时间轴 + 现场）
    ------------------------------------------------------------
    存储层 Store：唯一和 Supabase 打交道的地方。
-     records 表 → 日记 / 标签 / 日记本 / 纪念日 / 设置（每条一行，内容是 JSON）
+     records 表 → 日记 / 标签 / 日记本 / 纪念日 / 演出 / 设置（每条一行，内容是 JSON）
      photos 桶  → 照片，路径 “用户ID/照片ID.jpg”
      media 桶   → 录音，路径 “用户ID/文件ID”
    以后换存储，只改这一块。
@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.11.1';
+const APP_VERSION = '0.12.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -194,7 +194,7 @@ function writePref(key, value) {
 /* ---------- 状态 ---------- */
 const state = {
   entries: [], tags: [], notebooks: [],
-  section: 'journal',          // journal | days（时间轴板块）
+  section: 'journal',          // journal | days（时间轴板块）| live（现场板块）
   page: 'journal',             // journal | stats
   view: 'timeline',            // timeline | y3 | y5
   notebook: null, tagSel: [], query: '',   // tagSel：选中的标签（可以多选，要同时有这些标签）
@@ -222,7 +222,16 @@ const state = {
   dcalMonth: todayKey().slice(0, 7),   // 日历页看的月份
   dcalDay: null,               // 日历页选中的一天
   calEmoji: readPref('calEmoji', false),   // 手记的小日历里显示时间轴 emoji
-  dEditing: null,              // 正在编辑的日子 / 出生日期
+  dEditing: null,              // 正在编辑的日子 / 出生日期 / 演出
+  // 现场板块
+  shows: [],
+  lview: 'list',               // list | stats
+  lsel: null,                  // 选中的演出（电脑上显示在右边）
+  lopen: false,                // 手机上是否打开了详情页
+  lcats: [],                   // 只看这些分类（可以多选，有其中一个就算）
+  ltags: [],                   // 只看这些标签（可以多选，要同时有）
+  lquery: '',                  // 搜索
+  lstatsYear: 'all',           // 统计看哪一年
 };
 const tagById = id => state.tags.find(t => t.id === id);
 const tagName = id => (tagById(id) || {}).name || '';
@@ -520,7 +529,8 @@ function closeTagEditor() {
   renderSide();
 }
 function renderSide() {
-  $('#side').classList.toggle('days-mode', state.section !== 'journal');
+  $('#side').classList.toggle('days-mode', state.section === 'days');
+  $('#side').classList.toggle('live-mode', state.section === 'live');
   document.querySelectorAll('[data-section]').forEach(b => b.setAttribute('aria-current', String(b.dataset.section === state.section)));
   renderCalendar();
 
@@ -537,6 +547,9 @@ function renderSide() {
     `<li><button type="button" data-dview="${v.id}" aria-current="${state.section === 'days' && state.dview === v.id}"><span>${v.label}</span>${v.id === 'list' ? `<span class="n">${nDays}</span>` : ''}</button></li>`).join('');
   if (state.section === 'days') renderDaysSideCal();
   document.querySelectorAll('#dbar [data-dview]').forEach(b => b.setAttribute('aria-current', String(state.dview === b.dataset.dview)));
+  $('#lview-list').innerHTML = LVIEWS.map(v =>
+    `<li><button type="button" data-lview="${v.id}" aria-current="${state.section === 'live' && state.lview === v.id}"><span>${v.label}</span>${v.id === 'list' ? `<span class="n">${state.shows.length}</span>` : ''}</button></li>`).join('');
+  document.querySelectorAll('#lbar [data-lview]').forEach(b => b.setAttribute('aria-current', String(state.lview === b.dataset.lview)));
 
   $('#views').innerHTML = VIEWS.map(v =>
     `<li><button type="button" data-view="${v.id}" aria-current="${state.page === 'journal' && state.view === v.id}"><span>${v.label}</span></button></li>`).join('');
@@ -724,7 +737,7 @@ function renderYears(list, view) {
   hydrate(tl);
 }
 
-function barChart(values, labels) {
+function barChart(values, labels, unit = '篇') {
   const W = 640, H = 170, top = 18, bottom = 24, gap = 10;
   const max = Math.max(1, ...values);
   const bw = (W - gap * (values.length - 1)) / values.length;
@@ -736,7 +749,7 @@ function barChart(values, labels) {
       + (v ? `<text class="val" x="${(x + bw / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle">${v}</text>` : '')
       + `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${labels[i]}</text>`;
   }).join('');
-  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${labels.map((l, i) => `${l} ${values[i]} 篇`).join('，')}"><line class="grid" x1="0" x2="${W}" y1="${top + ch + 0.5}" y2="${top + ch + 0.5}"/>${bars}</svg></div>`;
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${labels.map((l, i) => `${l} ${values[i]} ${unit}`).join('，')}"><line class="grid" x1="0" x2="${W}" y1="${top + ch + 0.5}" y2="${top + ch + 0.5}"/>${bars}</svg></div>`;
 }
 
 function renderStatsPage() {
@@ -847,16 +860,18 @@ function birthdayItem() {
   return L.birth ? { id: BDAY_ID, title: '生日', emoji: '🎂', date: L.birth, repeat: 'yearly', group: '', life: false, note: '', birthday: true,
     countdown: true, memorial: false, remind: L.remind ?? null, remindSeen: L.remindSeen || '', entries: [] } : null;
 }
-const allDays = () => { const b = birthdayItem(); return b ? [b, ...state.days] : [...state.days]; };
+// 时间轴上的全部日子：生日 + 自己记的 + 现场的演出（演出由 showItem() 生成，不另外存）
+const allDays = () => { const b = birthdayItem(); return [...(b ? [b] : []), ...state.days, ...state.shows.map(showItem)]; };
 const annById = id => allDays().find(a => a.id === id);
 // 名称可以有好几行；只能放一行的地方用第一行
 const annName = a => (a.title || '').split('\n').find(l => l.trim()) || '';
-// 分类：按拖出来的顺序，没排过的按名字排在后面
+// 分类：按拖出来的顺序，没排过的按名字排在后面。
+// 演出的分类（音乐剧、乐队……）直接就是时间轴的分类；另外有一个“现场”= 所有演出
 function dayGroups() {
   const order = state.prefs.dayGroupOrder || [];
-  const all = [...new Set(state.days.map(a => a.group).filter(Boolean))];
+  const all = [...new Set([...(state.shows.length ? [LIVE_GROUP] : []), ...state.days.map(a => a.group), ...state.shows.map(s => s.category)].filter(Boolean))];
   const idx = g => { const i = order.indexOf(g); return i < 0 ? Infinity : i; };
-  return all.sort((a, b) => idx(a) - idx(b) || a.localeCompare(b, 'zh'));
+  return all.sort((a, b) => idx(a) - idx(b) || (b === LIVE_GROUP) - (a === LIVE_GROUP) || a.localeCompare(b, 'zh'));   // 没排过时“现场”在最前
 }
 
 // 一个日子现在的状态：since 已经 N 天 / until 还有 N 天 / next 每年重复的，离下一次还有 N 天
@@ -998,7 +1013,7 @@ function renderDList() {
   const today = todayKey();
   const groups = dayGroups();
   state.dgroups = state.dgroups.filter(g => groups.includes(g));
-  const inGroup = a => !state.dgroups.length || state.dgroups.includes(a.group);
+  const inGroup = inDGroups;
   const gone = allDays().filter(a => inGroup(a) && a.date <= today)
     .sort((x, y) => y.date.localeCompare(x.date) || (x.createdAt || '').localeCompare(y.createdAt || ''));
   setTitle(state.dgroups.length ? state.dgroups.join(' + ') : '时间轴', `${gone.length} 条`);
@@ -1006,7 +1021,8 @@ function renderDList() {
   let sel = annById(state.dsel);
   if (!sel || !inGroup(sel)) { sel = gone[0] || null; state.dsel = sel ? sel.id : null; }
   const phone = isPhone();
-  if (phone && state.dopen && sel) { $('#timeline').innerHTML = annDetailHTML(sel); return; }
+  const detail = a => a.show ? showDetailHTML(showById(a.show), 'days') : annDetailHTML(a);
+  if (phone && state.dopen && sel) { $('#timeline').innerHTML = detail(sel); return; }
   state.dopen = false;
   // 分类：可以多选；电脑上按住拖动、手机上长按拖动可以排序
   const chips = groups.length ? `<div class="chips" role="group" aria-label="分类" data-sort-zone="dgroup" data-zone-id="">
@@ -1026,7 +1042,7 @@ function renderDList() {
     rows = `<div class="empty"><p>${!state.days.length ? '还没有记下任何日子。' : state.dgroups.length ? '这个分类里还没有过去的日子。' : '还没有过去的日子。以后的日子在“今日”的倒数日里。'}</p><button type="button" class="btn" id="ann-new">记一个日子</button></div>`;
   }
   const listHTML = `<div class="d-list">${chips}${rows}</div>`;
-  $('#timeline').innerHTML = phone ? listHTML : `<div class="d-split">${listHTML}<div class="d-side">${sel ? annDetailHTML(sel) : ''}</div></div>`;
+  $('#timeline').innerHTML = phone ? listHTML : `<div class="d-split">${listHTML}<div class="d-side">${sel ? detail(sel) : ''}</div></div>`;
 }
 
 /* ----- 今日 ----- */
@@ -1050,7 +1066,7 @@ function renderDToday() {
   const frac = (now - new Date(y, 0, 1)) / (new Date(y + 1, 0, 1) - new Date(y, 0, 1));
   const [, m, d] = today.split('-').map(Number);
   const next = coming[0];
-  const own = items.filter(x => !x.a.birthday);
+  const own = items.filter(x => !x.a.birthday && !x.a.show);
   const sumDays = own.reduce((s, x) => s + Math.max(0, x.i.since), 0);
   // 已陪伴：从记下第一个日子那天算起
   const firstRec = state.days.map(a => (a.createdAt || '').slice(0, 10)).filter(Boolean).sort()[0];
@@ -1275,7 +1291,7 @@ function goAnn(id) {
   const a = annById(id);
   if (!a) return;
   state.section = 'days'; state.dview = 'list'; state.dsel = id; state.dopen = isPhone();
-  if (state.dgroups.length && !state.dgroups.includes(a.group)) state.dgroups = [];
+  if (!inDGroups(a)) state.dgroups = [];
   state.readFrom = null;
   state.dAllMarks = false;
   closeMPanel(); render(); scrollTop();
@@ -1293,6 +1309,7 @@ const REMIND_OPTS = [['', '不提醒'], ['0', '当天'], ['1', '提前 1 天'], 
 const remindSelect = (id, v) => `<select id="${id}" class="dialog-input">${REMIND_OPTS.map(([k, l]) => `<option value="${k}" ${String(v ?? '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 function openAnnEditor(a, isNew) {
   if (a.birthday) return openLifeSettings();
+  if (a.show) return openShowEditor(showById(a.show), false);
   closeMPanel();
   const sel = new Set((a.entries || []).filter(id => state.entries.some(e => e.id === id)));
   state.dEditing = { kind: 'ann', a: { ...a, entries: [...sel] }, isNew, flagsTouched: !isNew, sel, lkDay: a.date, lkDayTouched: false };
@@ -1356,6 +1373,7 @@ function readAnnForm() {
 function annDirty() {
   const ed = state.dEditing;
   if (!ed) return false;
+  if (ed.kind === 'show') return showDirty();
   if (ed.kind !== 'ann') return false;
   const now = readAnnForm();
   return ['emoji', 'title', 'date', 'group', 'repeat', 'countdown', 'memorial', 'life', 'remind', 'note'].some(k => now[k] !== ed.a[k])
@@ -1383,7 +1401,7 @@ async function saveAnn() {
   const i = state.days.findIndex(x => x.id === a.id);
   if (i >= 0) state.days[i] = a; else state.days.push(a);
   closeAnnEditor();
-  if (state.dview === 'list') { state.dsel = a.id; if (state.dgroups.length && !state.dgroups.includes(a.group)) state.dgroups = []; }
+  if (state.dview === 'list') { state.dsel = a.id; if (!inDGroups(a)) state.dgroups = []; }
   render();
   toast(ed.isNew ? '已保存' : '已更新');
 }
@@ -1490,19 +1508,457 @@ async function saveLife() {
   toast('已保存');
 }
 
+/* ============================================================
+   现场 · 看过的演出（v0.12）
+   ------------------------------------------------------------
+   数据：records 表 store = 'shows'，每条一场：
+     { id, date: 'YYYY-MM-DDTHH:MM', name 演出名, work 剧目 / 主题, category 分类, emoji,
+       city, venue 剧场, seat 座位号, tags / cast 阵容 / guests 嘉宾 / brands 厂牌 / friends 同行好友: [文字],
+       rating 0.5–5（null 没评分）, price 票价, paid 实付, other 其它（数字，null 没填）, currency 货币,
+       channel 渠道, duration 分钟（null 按 120 算）, setlist 歌单（一行一首）, note 备注,
+       entries 关联的手记 id, createdAt, updatedAt }
+   不存海报、票根等图片（免费版空间有限）。
+   时间轴：每场演出自动出现在时间轴上（showItem()，不复制到 anniversaries）。演出的分类就是时间轴的分类，
+   另外时间轴多一个“现场”分类 = 所有演出。以后的演出出现在“今日 → 倒数日”。
+   两个页面：现场（电脑上左边列表、右边详情）/ 统计
+   ============================================================ */
+const LVIEWS = [{ id: 'list', label: '现场' }, { id: 'stats', label: '统计' }];
+const LIVE_GROUP = '现场';
+const SHOW_EMOJI = '🎭';
+const SHOW_PICKS = ['🎭', '🎵', '🎸', '🎤', '🎻', '🎹', '🥁', '🎷', '💃', '🎪', '🎶', '✨'];
+const SHOW_LISTS = { tags: '标签', cast: '阵容', guests: '嘉宾', brands: '厂牌', friends: '同行好友' };
+const CURRENCIES = ['CNY', 'GBP', 'USD', 'EUR', 'JPY', 'HKD', 'KRW', 'TWD'];
+const DEFAULT_MINUTES = 120;
+
+function normalizeShow(raw) {
+  const s = { name: '', work: '', category: '', emoji: '', city: '', venue: '', seat: '', rating: null, price: null, paid: null, other: null,
+    currency: 'CNY', channel: '', duration: null, setlist: '', note: '', ...raw };
+  Object.keys(SHOW_LISTS).forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
+  if (!Array.isArray(s.entries)) s.entries = [];
+  if (!/^\d{4}-\d{2}-\d{2}/.test(s.date || '')) s.date = todayKey() + 'T19:30';
+  if (s.date.length === 10) s.date += 'T00:00';
+  return s;
+}
+const showById = id => state.shows.find(s => s.id === id);
+const showDay = s => s.date.slice(0, 10);
+const showName = s => s.name || s.work || '没有名字的演出';
+const showPlace = s => [s.city, showName(s)].filter(Boolean).join(' · ');
+const showWhen = s => `${showDay(s)} ${s.date.slice(11, 16)} ${wkOf(showDay(s))}`;
+const showPaid = s => s.paid ?? s.price ?? 0;
+const fmtMoney = n => (Math.round(n * 100) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const sortedShows = () => [...state.shows].sort((x, y) => y.date.localeCompare(x.date) || (y.createdAt || '').localeCompare(x.createdAt || ''));
+const agoText = (k, today = todayKey()) => { const n = dayDiff(k, today); return n === 0 ? '今天' : n > 0 ? `${fmtN(n)} 天前` : `还有 ${fmtN(-n)} 天`; };
+
+// 演出在时间轴上的样子：分类 = 演出的分类；以后的演出算倒数日
+function showItem(s) {
+  const k = showDay(s);
+  return { id: 'show:' + s.id, show: s.id, title: showName(s), emoji: s.emoji, date: k, group: s.category, repeat: 'none',
+    countdown: k > todayKey(), memorial: false, life: false, note: '', remind: null, remindSeen: '', entries: s.entries, createdAt: s.createdAt };
+}
+// 时间轴分类筛选：选了“现场”就显示所有演出
+const inDGroups = a => !state.dgroups.length || state.dgroups.includes(a.group) || (!!a.show && state.dgroups.includes(LIVE_GROUP));
+
+// 以前填过的值，按用得多少排：输入时提示，免得同一个名字写成两种
+function countBy(list, fn) {
+  const m = new Map();
+  for (const s of list) for (const v of new Set([].concat(fn(s)))) if (v) m.set(v, (m.get(v) || 0) + 1);
+  return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh'));
+}
+const showPool = key => countBy(state.shows, s => s[key]).map(e => e[0]);
+
+/* ----- 列表 + 详情 ----- */
+function showText(s) {
+  return [s.name, s.work, s.city, s.venue, s.category, s.channel, s.seat, s.note, s.setlist, ...Object.keys(SHOW_LISTS).flatMap(k => s[k])].join('\n').toLowerCase();
+}
+function filteredShows() {
+  const q = state.lquery.trim().toLowerCase();
+  return sortedShows().filter(s => (!state.lcats.length || state.lcats.includes(s.category))
+    && state.ltags.every(t => s.tags.includes(t)) && (!q || showText(s).includes(q)));
+}
+function liveRowsHTML(list, selId) {
+  if (!list.length) {
+    return state.shows.length
+      ? `<div class="empty"><p>没有符合条件的演出。</p><button type="button" class="btn ghost" id="lq-clear">清除筛选</button></div>`
+      : `<div class="empty"><p>还没有记下任何演出。</p><button type="button" class="btn" id="show-new">记一场</button></div>`;
+  }
+  const today = todayKey();
+  let html = '', year = '';
+  for (const s of list) {
+    const y = s.date.slice(0, 4), k = showDay(s);
+    if (y !== year) { year = y; html += `<p class="lv-year">${y}</p>`; }
+    html += `<button type="button" class="lv-row${k > today ? ' future' : ''}" data-show="${s.id}" aria-current="${s.id === selId}">
+      <span class="lv-emoji" aria-hidden="true">${s.emoji ? esc(s.emoji) : '<i class="lv-dot"></i>'}</span>
+      <span class="ann-main"><span class="lv-when"><span>${showWhen(s)}</span><span class="lv-ago">${agoText(k, today)}</span></span>
+      <span class="lv-name">${esc(showPlace(s))}</span></span></button>`;
+  }
+  return html;
+}
+function setLiveTitle(list) {
+  const parts = [...state.lcats, ...state.ltags.map(t => '#' + t)];
+  setTitle(parts.length ? parts.join(' + ') : '现场', `${list.length} 场`);
+}
+// 搜索时只换列表，不动输入框（不然打字会断）
+function updateLiveRows() {
+  const list = filteredShows();
+  setLiveTitle(list);
+  if ($('#live-rows')) $('#live-rows').innerHTML = liveRowsHTML(list, isPhone() ? null : state.lsel);
+}
+function renderLList() {
+  const cats = showPool('category'), tags = showPool('tags');
+  state.lcats = state.lcats.filter(c => cats.includes(c));
+  state.ltags = state.ltags.filter(t => tags.includes(t));
+  const list = filteredShows();
+  let sel = showById(state.lsel);
+  if (!sel || !list.includes(sel)) { sel = list.find(s => showDay(s) <= todayKey()) || list[0] || null; state.lsel = sel ? sel.id : null; }   // 默认看最近看过的一场
+  setLiveTitle(list);
+  const phone = isPhone();
+  if (phone && state.lopen && sel) { $('#timeline').innerHTML = showDetailHTML(sel, 'live'); return; }
+  state.lopen = false;
+  const chip = (attr, v, on, label) => `<button type="button" data-${attr}="${esc(v)}" aria-pressed="${on}">${esc(label)}</button>`;
+  const search = state.shows.length ? `<div class="lv-search"><label class="sr-only" for="live-search">搜索演出</label>
+    <input id="live-search" type="search" placeholder="搜索演出、演员、剧场、城市" value="${esc(state.lquery)}" autocomplete="off"></div>` : '';
+  const catChips = cats.length ? `<div class="chips" role="group" aria-label="分类">${chip('lcat', '', !state.lcats.length, '全部')}${cats.map(c => chip('lcat', c, state.lcats.includes(c), c)).join('')}</div>` : '';
+  const tagChips = tags.length ? `<div class="chips lv-tags" role="group" aria-label="标签">${tags.map(t => chip('ltag', t, state.ltags.includes(t), '#' + t)).join('')}</div>` : '';
+  const listHTML = `<div class="d-list">${search}${catChips}${tagChips}<div class="lv-rows" id="live-rows">${liveRowsHTML(list, phone ? null : state.lsel)}</div></div>`;
+  $('#timeline').innerHTML = phone ? listHTML : `<div class="d-split">${listHTML}<div class="d-side">${sel ? showDetailHTML(sel, 'live') : ''}</div></div>`;
+}
+function starsHTML(r) {
+  return `<span class="stars" role="img" aria-label="${r ? `${r} 星` : '没有评分'}">${[1, 2, 3, 4, 5].map(k => `<i class="${r >= k ? 'on' : r >= k - 0.5 ? 'half' : ''}" aria-hidden="true">★</i>`).join('')}</span>`;
+}
+// ctx：'live' 在现场里看，'days' 在时间轴里看（多一个“在现场里看”）
+function showDetailHTML(s, ctx) {
+  if (!s) return '';
+  const cur = esc(s.currency || 'CNY');
+  const rows = [
+    ['剧目 / 主题', esc(s.work)],
+    ['时间', `${showWhen(s)} · ${agoText(showDay(s))}`],
+    ['地点', esc([s.city, s.venue].filter(Boolean).join(' · '))],
+    ['座位', esc(s.seat)],
+    ...[['票价', s.price], ['实付', s.paid], ['其它', s.other]].filter(([, v]) => v != null).map(([l, v]) => [l, `${fmtMoney(v)} ${cur}`]),
+    ['渠道', esc(s.channel)],
+    ['分类', s.category ? `<button type="button" class="lv-link" data-lcatjump="${esc(s.category)}">${esc(s.category)}</button>` : ''],
+    ['时长', s.duration ? `${s.duration} 分钟` : ''],
+    ['评分', s.rating ? starsHTML(s.rating) : ''],
+  ].filter(r => r[1]);
+  const people = key => s[key].length ? `<div class="lv-people"><p class="d-label">${SHOW_LISTS[key]}</p>
+    <div class="lv-names">${s[key].map(n => `<button type="button" data-lq="${esc(n)}" title="看所有和“${esc(n)}”有关的演出">${esc(n)}</button>`).join('')}</div></div>` : '';
+  const songs = s.setlist.split('\n').map(l => l.trim()).filter(Boolean);
+  return `<article class="d-detail lv-detail" aria-label="${esc(showName(s))}">
+    ${isPhone() ? `<button type="button" class="back-link" id="${ctx === 'days' ? 'ann-back' : 'show-back'}">← 返回</button>` : ''}
+    <div class="d-head">${s.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(s.emoji)}</span>` : ''}<h3>${esc(showName(s))}</h3>
+      <button type="button" class="text-btn" data-showedit="${s.id}">编辑</button></div>
+    ${s.tags.length ? `<p class="lv-tagline">${s.tags.map(t => `<button type="button" data-ltagjump="${esc(t)}">#${esc(t)}</button>`).join('')}</p>` : ''}
+    <dl class="lv-info">${rows.map(([l, v]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${Object.keys(SHOW_LISTS).filter(k => k !== 'tags').map(people).join('')}
+    ${songs.length ? `<section class="lv-songs"><p class="d-label">歌单 · ${songs.length} 首</p><ol>${songs.map(x => `<li>${esc(x)}</li>`).join('')}</ol></section>` : ''}
+    ${s.note ? `<p class="d-note">${esc(s.note)}</p>` : ''}
+    ${annEntriesHTML({ entries: s.entries })}
+    ${ctx === 'days' ? `<p class="lv-jump"><button type="button" class="slot-write" data-goshow="${s.id}">在“现场”里看 →</button></p>` : ''}
+  </article>`;
+}
+function renderLive() {
+  $('#banner-slot').innerHTML = '';
+  return state.lview === 'stats' ? renderLStats() : renderLList();
+}
+function goShow(id) {
+  const s = showById(id);
+  if (!s) return;
+  state.section = 'live'; state.lview = 'list'; state.lsel = id; state.lopen = isPhone(); state.readFrom = null;
+  if (!filteredShows().includes(s)) { state.lcats = []; state.ltags = []; state.lquery = ''; }
+  closeMPanel(); render(); scrollTop();
+}
+// 点名字、分类、标签：回到现场列表，只看相关的演出
+function goLiveFilter(patch) {
+  Object.assign(state, { section: 'live', lview: 'list', lopen: false, lsel: null, lcats: [], ltags: [], lquery: '', readFrom: null }, patch);
+  closeMPanel(); render(); scrollTop();
+}
+
+/* ----- 统计 ----- */
+const uniqCI = arr => new Set(arr.filter(Boolean).map(x => x.toLowerCase())).size;
+// 排行：jump = 点一下去列表里看（lq 搜名字 / lcatjump 分类 / ltagjump 标签）
+function rankHTML(title, rows, jump, limit = 10) {
+  if (!rows.length) return '';
+  const max = rows[0][1];
+  const open = name => jump ? `<button type="button" data-${jump}="${esc(name)}">` : '<div>';
+  return `<section class="st-section lv-rank"><h3>${title}</h3><ol>${rows.slice(0, limit).map(([name, n], i) => `<li>${open(name)}
+      <span class="rk-i">${i + 1}</span><span class="rk-name">${esc(name)}</span><span class="rk-bar"><i style="width:${(n / max * 100).toFixed(1)}%"></i></span><span class="rk-n">${n} 场</span>${jump ? '</button>' : '</div>'}</li>`).join('')}</ol>
+    ${rows.length > limit ? `<p class="muted">一共 ${rows.length} 个，这里列出前 ${limit} 个</p>` : ''}</section>`;
+}
+function yearCalHTML(y, list) {
+  const by = new Map();
+  list.forEach(s => { const k = showDay(s); if (!by.has(k)) by.set(k, []); by.get(k).push(s); });
+  const today = todayKey();
+  let html = '';
+  for (let m = 1; m <= 12; m++) {
+    const ym = `${y}-${pad(m)}`, lead = (new Date(y, m - 1, 1).getDay() + 6) % 7, n = new Date(y, m, 0).getDate();
+    const cnt = list.filter(s => s.date.startsWith(ym)).length;
+    let cells = '<span></span>'.repeat(lead);
+    for (let d = 1; d <= n; d++) {
+      const k = `${ym}-${pad(d)}`, ss = by.get(k);
+      cells += ss ? `<button type="button" class="yc-d on" data-goshow="${ss[0].id}" title="${esc(ss.map(showName).join('、'))}" aria-label="${m}月${d}日：${esc(ss.map(showName).join('、'))}">${d}</button>`
+        : `<span class="yc-d${k === today ? ' is-today' : ''}">${d}</span>`;
+    }
+    html += `<div class="yc-m"><p class="yc-h">${m}月${cnt ? ` · ${cnt} 场` : ''}</p><div class="yc-g">${cells}</div></div>`;
+  }
+  return `<section class="st-section"><h3>观演日历</h3><div class="ycal">${html}</div></section>`;
+}
+function renderLStats() {
+  const all = state.shows;
+  const years = [...new Set(all.map(s => s.date.slice(0, 4)))].sort().reverse();
+  if (state.lstatsYear !== 'all' && !years.includes(state.lstatsYear)) state.lstatsYear = 'all';
+  const Y = state.lstatsYear, list = Y === 'all' ? all : all.filter(s => s.date.startsWith(Y));
+  setTitle('统计', Y === 'all' ? `一共 ${all.length} 场` : `${Y} 年 · ${list.length} 场`);
+  if (!all.length) { $('#timeline').innerHTML = `<div class="empty"><p>还没有记下任何演出。</p><button type="button" class="btn" id="show-new">记一场</button></div>`; return; }
+  const cell = (lab, num, unit, cls = '') => `<div class="st-cell ${cls}"><div class="lab">${lab}</div><div class="num">${num}<small>${unit}</small></div></div>`;
+  const hours = list.reduce((h, s) => h + (s.duration ?? DEFAULT_MINUTES), 0) / 60;
+  // 花费：不同货币分开算。总花费 = 实付（没填就用票价）+ 其它
+  const money = countBy(list, s => s.currency || 'CNY').map(([c]) => {
+    const ls = list.filter(s => (s.currency || 'CNY') === c);
+    const sum = f => ls.reduce((t, s) => t + (f(s) || 0), 0);
+    const price = sum(s => s.price), paid = sum(showPaid), other = sum(s => s.other);
+    return `<div class="st-grid lv-money">${cell(`总花费 · ${esc(c)}`, fmtMoney(paid + other), '', 'lead')}${cell('票价', fmtMoney(price), '')}${cell('实付', fmtMoney(paid), '')}${cell('其它', fmtMoney(other), '')}</div>`;
+  }).join('');
+  let chart;
+  if (Y === 'all') { const ys = [...years].reverse(); chart = barChart(ys.map(y => all.filter(s => s.date.startsWith(y)).length), ys, '场'); }
+  else { const ms = Array(12).fill(0); list.forEach(s => { ms[Number(s.date.slice(5, 7)) - 1]++; }); chart = barChart(ms, ms.map((_, i) => `${i + 1}月`), '场'); }
+  const rated = list.filter(s => s.rating);
+  const rates = [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5].map(r => [r, rated.filter(s => s.rating === r).length]);
+  const rmax = Math.max(1, ...rates.map(r => r[1]));
+  const rateHTML = rated.length ? `<section class="st-section lv-rank no-i"><h3>我的评分</h3><ol>${rates.map(([r, n]) => `<li><div><span class="rk-name">${starsHTML(r)}</span>
+      <span class="rk-bar"><i style="width:${(n / rmax * 100).toFixed(1)}%"></i></span><span class="rk-n">${n} 场</span></div></li>`).join('')}</ol>
+    <p class="muted">平均 ${(rated.reduce((t, s) => t + s.rating, 0) / rated.length).toFixed(1)} 星${list.length > rated.length ? ` · ${list.length - rated.length} 场没有评分` : ''}</p></section>` : '';
+  $('#timeline').innerHTML = `
+    <div class="yr-tabs" role="group" aria-label="统计范围"><button type="button" data-lyear="all" aria-pressed="${Y === 'all'}">全部</button>${years.map(y => `<button type="button" data-lyear="${y}" aria-pressed="${Y === y}">${y}</button>`).join('')}</div>
+    <section class="st-section"><h3>${Y === 'all' ? '全部' : Y + ' 年'}</h3>
+      <div class="st-grid lv-sum">${cell('演出', list.length, '场', 'lead')}${cell('阵容', uniqCI(list.flatMap(s => [...s.cast, ...s.guests])), '人')}${cell('剧目 / 主题', uniqCI(list.map(s => s.work)), '部')}
+        ${cell('城市', uniqCI(list.map(s => s.city)), '个')}${cell('剧场', uniqCI(list.map(s => s.venue)), '个')}${cell('时长 · 约', fmtN(Math.round(hours)), '小时')}</div>
+    </section>
+    <section class="st-section"><h3>花费</h3>${money}</section>
+    <section class="st-section"><h3>${Y === 'all' ? '每年场次' : '每月场次'}</h3>${chart}</section>
+    ${Y !== 'all' ? yearCalHTML(Number(Y), list) : ''}
+    <div class="lv-stats">
+      ${rankHTML('分类', countBy(list, s => s.category), 'lcatjump', 20)}
+      ${rateHTML}
+      ${rankHTML('阵容', countBy(list, s => [...s.cast, ...s.guests]), 'lq')}
+      ${rankHTML('剧目 / 主题', countBy(list, s => s.work), 'lq')}
+      ${rankHTML('城市', countBy(list, s => s.city), 'lq')}
+      ${rankHTML('剧场', countBy(list, s => s.venue), 'lq')}
+      ${rankHTML('同行好友', countBy(list, s => s.friends), 'lq')}
+      ${rankHTML('厂牌', countBy(list, s => s.brands), 'lq')}
+      ${rankHTML('标签', countBy(list, s => s.tags), 'ltagjump')}
+      ${rankHTML('渠道', countBy(list, s => s.channel), null)}
+    </div>`;
+}
+
+/* ----- 记一场 / 编辑演出（浮在上面的小纸，和“记一个日子”共用 state.dEditing，kind = 'show'） ----- */
+function newShow(extra = {}) {
+  const last = sortedShows()[0];
+  return normalizeShow({ id: uid(), date: todayKey() + 'T19:30', emoji: SHOW_EMOJI, currency: last ? last.currency : 'CNY',
+    category: state.lcats.length === 1 ? state.lcats[0] : '', tags: [...state.ltags], entries: [],
+    createdAt: new Date().toISOString(), updatedAt: null, ...extra });
+}
+const dlHTML = (id, list) => `<datalist id="${id}">${list.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
+function openShowEditor(s, isNew) {
+  if (!s) return;
+  closeMPanel();
+  const sel = new Set(s.entries.filter(id => state.entries.some(e => e.id === id)));
+  const lists = {};
+  Object.keys(SHOW_LISTS).forEach(k => { lists[k] = [...s[k]]; });
+  state.dEditing = { kind: 'show', s: { ...s, entries: [...sel] }, isNew, sel, lists, rating: s.rating, lkDay: showDay(s), lkDayTouched: false };
+  const f = (id, label, value, extra = '') => `<label class="dialog-label" for="${id}">${label}</label><input id="${id}" class="dialog-input" value="${esc(value ?? '')}" autocomplete="off" ${extra}>`;
+  $('#editor').innerHTML = `<div class="dialog ann-form show-form" role="dialog" aria-modal="true" aria-label="${isNew ? '记一场演出' : '编辑演出'}">
+    <div class="af-top">
+      <label class="sr-only" for="af-emoji">图标</label>
+      <input id="af-emoji" class="af-emoji" value="${esc(s.emoji)}" placeholder="☺" autocomplete="off">
+      <label class="sr-only" for="sf-name">演出名</label>
+      <input id="sf-name" class="af-title" value="${esc(s.name)}" placeholder="演出名" autocomplete="off">
+    </div>
+    <div class="af-picks" role="group" aria-label="常用图标">${SHOW_PICKS.map(e => `<button type="button" data-pick="${e}">${e}</button>`).join('')}</div>
+    ${f('sf-work', '剧目 / 主题', s.work, 'list="sf-works"')}${dlHTML('sf-works', showPool('work'))}
+    <label class="dialog-label" for="sf-date">日期和时间</label>
+    <input type="datetime-local" id="sf-date" class="dialog-input" value="${esc(s.date)}">
+    <div class="sf-cols"><div>${f('sf-city', '城市', s.city, 'list="sf-cities"')}</div><div>${f('sf-venue', '剧场', s.venue, 'list="sf-venues"')}</div></div>
+    ${dlHTML('sf-cities', showPool('city'))}${dlHTML('sf-venues', showPool('venue'))}
+    <div class="sf-cols"><div>${f('sf-cat', '分类', s.category, 'list="sf-cats" placeholder="比如：音乐剧、乐队"')}</div><div>${f('sf-seat', '座位号', s.seat)}</div></div>
+    ${dlHTML('sf-cats', showPool('category'))}
+    ${Object.keys(SHOW_LISTS).map(k => `<div class="tk-wrap"><label class="dialog-label" for="tk-in-${k}">${SHOW_LISTS[k]}</label>
+      <div class="tk-box" id="tk-${k}">${tokensHTML(k)}</div><div class="tk-sug" id="tks-${k}" role="group" aria-label="以前填过的" hidden></div></div>`).join('')}
+    <p class="dialog-label">我的评分</p>
+    <div class="sf-stars" id="sf-stars">${ratePickerHTML(s.rating)}</div>
+    <div class="sf-cols sf-money">
+      <div>${f('sf-price', '票价', s.price, 'inputmode="decimal"')}</div><div>${f('sf-paid', '实付', s.paid, 'inputmode="decimal"')}</div>
+      <div>${f('sf-other', '其它', s.other, 'inputmode="decimal"')}</div><div>${f('sf-cur', '货币', s.currency, 'list="sf-curs"')}</div>
+    </div>${dlHTML('sf-curs', [...new Set([...showPool('currency'), ...CURRENCIES])])}
+    <div class="sf-cols"><div>${f('sf-channel', '渠道', s.channel, 'list="sf-channels"')}</div><div>${f('sf-dur', '时长', s.duration, `inputmode="numeric" placeholder="分钟，不填按 ${DEFAULT_MINUTES}"`)}</div></div>
+    ${dlHTML('sf-channels', showPool('channel'))}
+    <label class="dialog-label" for="sf-setlist">歌单</label>
+    <textarea id="sf-setlist" class="dialog-input af-note" rows="3" placeholder="一行一首">${esc(s.setlist)}</textarea>
+    <label class="dialog-label" for="sf-note">备注</label>
+    <textarea id="sf-note" class="dialog-input af-note" rows="2">${esc(s.note)}</textarea>
+    <div class="af-links" id="af-links"></div>
+    <div class="row">${isNew ? '' : '<button type="button" class="text-btn danger" id="sf-del">删除</button>'}<span class="grow"></span>
+      <button type="button" class="btn ghost" id="af-cancel">取消</button><button type="button" class="btn" id="sf-save" title="⌘↵">保存</button></div>
+  </div>`;
+  renderAnnLinks();
+  $('#editor').hidden = false;
+  $('#sf-name').focus();
+}
+// 阵容、嘉宾等：一个个名字，回车或顿号、逗号分开；打字时提示以前填过的
+const TK_SPLIT = /[、,，;；\n]/;
+function tokensHTML(k) {
+  const vals = state.dEditing.lists[k];
+  return vals.map((v, i) => `<span class="tk">${esc(v)}<button type="button" data-tkrm="${k}" data-i="${i}" aria-label="去掉 ${esc(v)}">×</button></span>`).join('')
+    + `<input id="tk-in-${k}" class="tk-input" data-tk="${k}" autocomplete="off" enterkeyhint="done"${vals.length ? '' : ' placeholder="回车或顿号分开"'}>`;
+}
+function renderTokens(k, focus) {
+  $('#tk-' + k).innerHTML = tokensHTML(k);
+  $('#tks-' + k).hidden = true;
+  if (focus) $('#tk-in-' + k).focus();
+}
+function addTokens(k, text) {
+  const list = state.dEditing.lists[k], pool = showPool(k);
+  for (let v of text.split(TK_SPLIT)) {
+    v = v.trim().replace(/^#/, '');
+    if (!v || list.some(x => x.toLowerCase() === v.toLowerCase())) continue;
+    list.push(pool.find(x => x.toLowerCase() === v.toLowerCase()) || v);   // 只是大小写不同：用以前的写法
+  }
+}
+function tokenSuggest(input) {
+  const k = input.dataset.tk, q = input.value.trim().toLowerCase(), box = $('#tks-' + k);
+  const have = state.dEditing.lists[k].map(x => x.toLowerCase());
+  const list = q ? showPool(k).filter(v => v.toLowerCase().includes(q) && !have.includes(v.toLowerCase())).slice(0, 8) : [];
+  box.hidden = !list.length;
+  box.innerHTML = list.map(v => `<button type="button" data-tkadd="${k}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+}
+function ratePickerHTML(r) {
+  return [1, 2, 3, 4, 5].map(k => `<button type="button" data-rate="${k}" class="${r >= k ? 'on' : r >= k - 0.5 ? 'half' : ''}" aria-label="${k} 星">★</button>`).join('')
+    + `<span class="sf-rate-n">${r ? r + ' 星' : '再点一次同一颗是半颗'}</span>${r ? '<button type="button" class="text-btn" id="rate-clear">清除</button>' : ''}`;
+}
+// 填了以前看过的剧目：图标和分类跟上一次一样（自己改过的不动）
+function autofillShow(work) {
+  if (!work) return;
+  const prev = sortedShows().find(s => s.id !== state.dEditing.s.id && s.work.toLowerCase() === work.toLowerCase());
+  if (!prev) return;
+  const emo = $('#af-emoji');
+  if (prev.emoji && (!emo.value.trim() || emo.value.trim() === SHOW_EMOJI)) emo.value = prev.emoji;
+  if (prev.category && !$('#sf-cat').value.trim()) $('#sf-cat').value = prev.category;
+}
+function readShowForm() {
+  const ed = state.dEditing;
+  const lists = {};
+  Object.keys(SHOW_LISTS).forEach(k => {
+    lists[k] = [...ed.lists[k]];
+    const inp = $('#tk-in-' + k);
+    if (inp && inp.value.trim()) {   // 打了还没按回车的名字也算上
+      const keep = ed.lists[k]; ed.lists[k] = lists[k]; addTokens(k, inp.value); ed.lists[k] = keep;
+    }
+  });
+  const txt = id => $(id).value.trim();
+  const num = id => { const v = txt(id).replace(/[,，\s]/g, ''); if (!v) return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+  const dur = num('#sf-dur');
+  return { ...ed.s, ...lists,
+    emoji: firstGrapheme(txt('#af-emoji')), name: txt('#sf-name'), work: txt('#sf-work'), date: $('#sf-date').value.slice(0, 16),
+    city: txt('#sf-city'), venue: txt('#sf-venue'), seat: txt('#sf-seat'), category: txt('#sf-cat').replace(/^#/, ''),
+    rating: ed.rating || null, price: num('#sf-price'), paid: num('#sf-paid'), other: num('#sf-other'),
+    currency: txt('#sf-cur').toUpperCase() || 'CNY', channel: txt('#sf-channel'), duration: dur ? Math.round(dur) : null,
+    setlist: $('#sf-setlist').value.replace(/\s+$/, ''), note: txt('#sf-note'), entries: [...ed.sel] };
+}
+const SHOW_KEYS = ['emoji', 'name', 'work', 'date', 'city', 'venue', 'seat', 'category', 'rating', 'price', 'paid', 'other', 'currency', 'channel', 'duration', 'setlist', 'note', ...Object.keys(SHOW_LISTS)];
+function showDirty() {
+  const ed = state.dEditing, now = readShowForm();
+  const pick = o => JSON.stringify(SHOW_KEYS.map(k => o[k] ?? null));
+  return pick(now) !== pick(ed.s) || now.entries.length !== ed.s.entries.length || now.entries.some(id => !ed.s.entries.includes(id));
+}
+async function saveShow() {
+  const ed = state.dEditing;
+  if (!ed || ed.kind !== 'show') return;
+  const s = readShowForm();
+  if (!s.name && !s.work) { toast('写一下演出名吧'); $('#sf-name').focus(); return; }
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s.date)) { toast('请选日期和时间'); $('#sf-date').focus(); return; }
+  s.updatedAt = new Date().toISOString();
+  $('#sf-save').disabled = true;
+  try { await Store.put('shows', s); }
+  catch (err) {
+    $('#sf-save').disabled = false;
+    // 数据库还没加上 shows 这种数据（schema.sql 没重新运行）
+    const notReady = /23514|check constraint/i.test(`${err.code || ''} ${err.message || ''}`);
+    toast(notReady ? '数据库还不认识“现场”：请先在 Supabase 的 SQL Editor 里重新运行一次 schema.sql。内容还在，运行后再点“保存”。'
+      : '没能保存，可能是网络断了。内容还在，联网后再点“保存”。', 8000);
+    return;
+  }
+  const i = state.shows.findIndex(x => x.id === s.id);
+  if (i >= 0) state.shows[i] = s; else state.shows.push(s);
+  closeAnnEditor();
+  if (state.section === 'live') { state.lsel = s.id; if (!filteredShows().includes(s)) { state.lcats = []; state.ltags = []; state.lquery = ''; } }
+  render();
+  toast(ed.isNew ? '已保存' : '已更新');
+}
+async function deleteShow() {
+  const s = state.dEditing.s;
+  if (!await askConfirm(`删除“${showName(s)}”？删除后无法恢复。`, '删除')) return;
+  try { await Store.del('shows', s.id); } catch (err) { toast('没能删除，可能是网络断了，请稍后再试。', 5000); return; }
+  state.shows = state.shows.filter(x => x.id !== s.id);
+  if (state.lsel === s.id) { state.lsel = null; state.lopen = false; }
+  if (state.dsel === 'show:' + s.id) { state.dsel = null; state.dopen = false; }
+  closeAnnEditor();
+  render();
+  toast('已删除');
+}
+
+/* ----- 写手记时关联现场：存在演出那边（show.entries），点“完成”时一起保存 ----- */
+function renderEdShows() {
+  const ed = state.editing;
+  const list = ed.shows.map(showById).filter(Boolean).sort((x, y) => x.date.localeCompare(y.date));
+  $('#ed-shows').innerHTML = list.length ? `<p class="dialog-label">关联的现场</p>${list.map(s => `<div class="ed-ann">${s.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(s.emoji)}</span>` : ''}
+    <span class="ann-main"><span class="lk-title">${esc(showPlace(s))}</span><span class="ann-sub">${showWhen(s)}</span></span>
+    <button type="button" data-rmshow="${s.id}" aria-label="取消关联“${esc(showName(s))}”">×</button></div>`).join('')}` : '';
+}
+// 选一场演出：这篇手记当天的排在前面，其他按日期从近到远
+function showShowForm(open) {
+  const ed = state.editing, box = $('#ed-show-form');
+  box.hidden = !open;
+  $('#ed-add-menu').hidden = open;
+  if (!open) { box.innerHTML = ''; return; }
+  setAddMenu(false);
+  const day = ed.e.date.slice(0, 10);
+  const pool = sortedShows().filter(s => !ed.shows.includes(s.id));
+  if (!pool.length) { box.innerHTML = '<span class="muted">没有可以关联的演出了。</span><button type="button" class="text-btn" id="ed-show-cancel">好的</button>'; return; }
+  const opt = s => `<option value="${s.id}">${esc((s.emoji ? s.emoji + ' ' : '') + showPlace(s).slice(0, 40))} · ${showDay(s)}</option>`;
+  const same = pool.filter(s => showDay(s) === day), rest = pool.filter(s => showDay(s) !== day);
+  box.innerHTML = `<label class="sr-only" for="ed-show-pick">选一场演出</label>
+    <select id="ed-show-pick" class="ann-pick"><option value="">选一场演出……</option>
+      ${same.length ? `<optgroup label="这一天">${same.map(opt).join('')}</optgroup>` : ''}
+      ${rest.length ? `<optgroup label="${same.length ? '其他演出' : '全部'}">${rest.map(opt).join('')}</optgroup>` : ''}</select>
+    <button type="button" class="text-btn" id="ed-show-cancel">取消</button>`;
+  $('#ed-show-pick').focus();
+}
+// 把这篇手记的关联写回各场演出；返回 false 表示没存上
+async function saveEntryShows(ed) {
+  const id = ed.e.id;
+  const changed = state.shows.filter(s => s.entries.includes(id) !== ed.shows.includes(s.id))
+    .map(s => ({ ...s, entries: ed.shows.includes(s.id) ? [...s.entries, id] : s.entries.filter(x => x !== id), updatedAt: new Date().toISOString() }));
+  if (!changed.length) return true;
+  try { await Store.putMany('shows', changed); } catch (err) { return false; }
+  changed.forEach(n => { state.shows[state.shows.findIndex(s => s.id === n.id)] = n; });
+  return true;
+}
+
 function renderMain() {
-  const journal = state.section === 'journal';
+  const journal = state.section === 'journal', live = state.section === 'live';
   const reading = journal && state.page === 'journal' && !!state.reading;
+  const newLabel = journal ? '写一篇' : live ? '记一场' : '记一个日子';
   $('#new-btn').hidden = journal && reading;
-  $('#new-btn').textContent = journal ? '写一篇' : '记一个日子';
-  $('#fab').hidden = journal ? reading : state.dopen;
+  $('#new-btn').textContent = newLabel;
+  $('#fab').hidden = journal ? reading : live ? state.lopen : state.dopen;
   $('#fab').textContent = journal ? '写' : '＋';
-  $('#fab').setAttribute('aria-label', journal ? '写一篇日记' : '记一个日子');
+  $('#fab').setAttribute('aria-label', journal ? '写一篇日记' : newLabel);
   $('#rd-back').hidden = !reading;
   $('#rd-edit').hidden = !reading;
   $('#mbar').hidden = !journal;
-  $('#dbar').hidden = journal;
+  $('#dbar').hidden = state.section !== 'days';
+  $('#lbar').hidden = !live;
   $('#main').classList.toggle('wide', !journal);
+  if (live) return renderLive();
   if (!journal) return renderDays();
   if (state.page === 'stats') return renderStatsPage();
   if (reading) return renderReader();
@@ -1576,8 +2032,8 @@ function openReader(id) {
   $('#rd-back').focus({ preventScroll: true });
 }
 function closeReader() {
-  if (state.readFrom === 'days') {        // 从时间轴详情打开的手记：回到时间轴
-    state.readFrom = null; state.reading = null; state.section = 'days';
+  if (state.readFrom === 'days' || state.readFrom === 'live') {   // 从时间轴 / 现场详情打开的手记：回到原来的板块
+    state.section = state.readFrom; state.readFrom = null; state.reading = null;
     render(); return;
   }
   const id = state.reading;
@@ -1595,6 +2051,7 @@ function renderReader() {
   setTitle(`${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`, `${WEEK[d.getDay()]} · ${pad(d.getHours())}:${pad(d.getMinutes())}${nb ? ' · #' + nb.name : ''}`);
   $('#banner-slot').innerHTML = '';
   const anns = state.days.filter(a => (a.entries || []).includes(e.id)).sort((x, y) => x.date.localeCompare(y.date));
+  const shows = state.shows.filter(s => s.entries.includes(e.id)).sort((x, y) => x.date.localeCompare(y.date));
   const tl = $('#timeline');
   tl.innerHTML = `<article class="reader" aria-label="${ariaLabel(e)}">
     ${e.title ? `<h1 class="rd-title">${esc(e.title)}</h1>` : ''}
@@ -1603,6 +2060,7 @@ function renderReader() {
     ${e.audios.length ? `<div class="audio-list">${audiosHTML(e.audios, false)}</div>` : ''}
     ${e.links.length ? `<div class="link-list">${linksHTML(e.links, false)}</div>` : ''}
     ${anns.length ? `<div class="rd-anns"><p class="d-label">关联的时间轴</p>${anns.map(a => `<button type="button" class="rd-ann" data-goann="${a.id}">${a.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(a.emoji)}</span>` : ''}<span class="ann-main"><span class="td-title">${esc(annName(a))}</span><span class="ann-sub">${fmtFull(a.date)}</span></span></button>`).join('')}</div>` : ''}
+    ${shows.length ? `<div class="rd-anns"><p class="d-label">关联的现场</p>${shows.map(s => `<button type="button" class="rd-ann" data-goshow="${s.id}">${s.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(s.emoji)}</span>` : ''}<span class="ann-main"><span class="td-title">${esc(showPlace(s))}</span><span class="ann-sub">${showWhen(s)}</span></span></button>`).join('')}</div>` : ''}
     <div class="sheet-foot"><span>${countWords(e.title + ' ' + e.body)} 字</span><span>${e.updatedAt ? '上次修改 ' + fmtEdited(e.updatedAt) : ''}</span></div>
   </article>`;
   hydrate(tl);
@@ -1621,7 +2079,8 @@ function openEditor(entry, isNew, fromReader = false) {
   closeMPanel();
   if (!fromReader) state.reading = null;
   const anns = state.days.filter(a => (a.entries || []).includes(entry.id)).map(a => a.id);
-  state.editing = { e: JSON.parse(JSON.stringify(entry)), isNew, fromReader, added: [], removed: [], addedMedia: [], removedMedia: [], hash: null, sug: [], anns, annsOrig: [...anns] };
+  const shows = state.shows.filter(s => s.entries.includes(entry.id)).map(s => s.id);
+  state.editing = { e: JSON.parse(JSON.stringify(entry)), isNew, fromReader, added: [], removed: [], addedMedia: [], removedMedia: [], hash: null, sug: [], anns, annsOrig: [...anns], shows };
   renderEditor();
   $('#editor').hidden = false;
   (isNew || fromReader ? $('#ed-body') : $('#ed-title')).focus({ preventScroll: true });
@@ -1663,6 +2122,7 @@ function renderEditor() {
       <div class="audio-list" id="ed-audios"></div>
       <div class="link-list" id="ed-links"></div>
       <div class="ed-anns" id="ed-anns"></div>
+      <div class="ed-anns" id="ed-shows"></div>
       <div class="link-form" id="ed-link-form" hidden>
         <label class="sr-only" for="ed-link-url">链接地址</label>
         <input id="ed-link-url" type="url" placeholder="粘贴链接，比如一首歌、一部电影" autocomplete="off">
@@ -1672,6 +2132,7 @@ function renderEditor() {
         <button type="button" class="text-btn" id="ed-link-cancel">取消</button>
       </div>
       <div class="link-form" id="ed-ann-form" hidden></div>
+      <div class="link-form" id="ed-show-form" hidden></div>
       <div class="add-menu" id="ed-add-menu">
         <button type="button" class="add-btn" id="ed-add" aria-expanded="false" aria-controls="ed-add-opts">＋ 添加</button>
         <span class="add-opts" id="ed-add-opts" hidden>
@@ -1679,6 +2140,7 @@ function renderEditor() {
           <label class="add-opt" for="ed-audio-file" id="add-audio" tabindex="0">录音</label>
           <button type="button" class="add-opt" id="add-link">链接</button>
           <button type="button" class="add-opt" id="add-ann">时间轴</button>
+          <button type="button" class="add-opt" id="add-show">现场</button>
         </span>
         <span class="add-status" id="ed-add-status" role="status"></span>
       </div>
@@ -1688,7 +2150,7 @@ function renderEditor() {
 
     <div class="sheet-foot"><span id="ed-words"></span><span>${e.updatedAt ? '上次修改 ' + fmtEdited(e.updatedAt) : '关闭时自动保存'}</span></div>
   </div>`;
-  renderEdPhotos(); renderEdAudios(); renderEdLinks(); renderEdAnns(); updateWords();
+  renderEdPhotos(); renderEdAudios(); renderEdLinks(); renderEdAnns(); renderEdShows(); updateWords();
 }
 function renderEdPhotos() {
   const { e } = state.editing;
@@ -1954,6 +2416,7 @@ async function saveEditor() {
     if (i >= 0) state.entries[i] = e; else state.entries.push(e);
   }
   if (!await saveEntryAnns(ed)) { toast('日记已保存，但关联的时间轴没能保存，可能是网络断了。联网后再点“完成”。', 6000); return; }
+  if (!await saveEntryShows(ed)) { toast('日记已保存，但关联的现场没能保存，可能是网络断了。联网后再点“完成”。', 6000); return; }
   closeEditor();
   render();             // 从阅读页进来的，会回到这篇的阅读页
   if (ed.isNew) toast('已保存');
@@ -2178,9 +2641,9 @@ async function exportData() {
     try { media.push({ id: audios[i].id, mime: audios[i].mime, data: await Store.mediaData(audios[i].id) }); } catch (err) { failed++; }
   }
   const data = {
-    app: 'paper-journal', version: 4, exportedAt: new Date().toISOString(),
+    app: 'paper-journal', version: 5, exportedAt: new Date().toISOString(),
     notebooks: state.notebooks, entries: state.entries, tags: state.tags, photos, media,
-    anniversaries: state.days, meta: [...(state.life.birth ? [state.life] : []), state.prefs],
+    anniversaries: state.days, meta: [...(state.life.birth ? [state.life] : []), state.prefs], shows: state.shows,
   };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -2190,14 +2653,15 @@ async function exportData() {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  toast(`已导出 ${state.entries.length} 篇日记、${state.days.length} 条时间轴、${photos.length} 张照片、${media.length} 段录音${failed ? `；有 ${failed} 个文件没能打包` : ''}`, 5000);
+  toast(`已导出 ${state.entries.length} 篇日记、${state.days.length} 条时间轴、${state.shows.length} 场演出、${photos.length} 张照片、${media.length} 段录音${failed ? `；有 ${failed} 个文件没能打包` : ''}`, 5000);
 }
 async function importData(file) {
   let data;
   try { data = JSON.parse(await file.text()); } catch (e) { toast('这个文件不是有效的备份文件', 4000); return; }
   if (!data || data.app !== 'paper-journal' || !Array.isArray(data.entries)) { toast('这个文件不是一卷磁带的备份', 4000); return; }
   const anns = Array.isArray(data.anniversaries) ? data.anniversaries : [];
-  const ok = await askConfirm(`备份里有 ${data.entries.length} 篇日记${anns.length ? `、${anns.length} 条时间轴` : ''}。导入后会和现有内容合并，同一篇会被备份里的版本覆盖。`, '导入', false);
+  const shows = Array.isArray(data.shows) ? data.shows : [];
+  const ok = await askConfirm(`备份里有 ${data.entries.length} 篇日记${anns.length ? `、${anns.length} 条时间轴` : ''}${shows.length ? `、${shows.length} 场演出` : ''}。导入后会和现有内容合并，同一篇会被备份里的版本覆盖。`, '导入', false);
   if (!ok) return;
   const photos = data.photos || [], media = data.media || [];
   let failed = 0;
@@ -2222,6 +2686,7 @@ async function importData(file) {
     await Store.putMany('entries', data.entries);
     await Store.putMany('anniversaries', anns);
     if (Array.isArray(data.meta)) await Store.putMany('meta', data.meta.filter(m => m && m.key));
+    if (shows.length) await Store.putMany('shows', shows);
   } catch (err) {
     toast('导入中途失败了：' + (err.message || '网络问题') + '。可以再导入一次，已经导入的不会重复。', 8000);
     await loadAll(); render();
@@ -2230,7 +2695,7 @@ async function importData(file) {
   state.urls.clear();
   await loadAll();
   render();
-  toast(`已导入 ${data.entries.length} 篇日记${anns.length ? `、${anns.length} 条时间轴` : ''}${failed ? `，有 ${failed} 个文件没传上去` : ''}`, 5000);
+  toast(`已导入 ${data.entries.length} 篇日记${anns.length ? `、${anns.length} 条时间轴` : ''}${shows.length ? `、${shows.length} 场演出` : ''}${failed ? `，有 ${failed} 个文件没传上去` : ''}`, 5000);
 }
 
 /* ---------- 读取 ---------- */
@@ -2260,6 +2725,8 @@ async function loadAll() {
   const life = meta.find(m => m.key === 'life');
   state.life = { key: 'life', birth: '', lifespan: 88, ...(life || {}) };
   state.prefs = { key: 'prefs', ...(meta.find(m => m.key === 'prefs') || {}) };
+  // 现场：旧数据缺的字段补上默认值
+  state.shows = (await Store.all('shows')).map(normalizeShow);
 }
 
 /* v0.5 起，标签以正文里的 #标签 为准。每次打开时检查一遍，只有需要时才写入：
@@ -2300,7 +2767,7 @@ async function syncTags() {
    面板里显示的就是侧栏里的同一块内容（搬过去，关掉时再搬回来），
    所以电脑和手机共用一套功能代码。 */
 const MPANELS = { views: ['sec-sections', 'sec-cal', 'sec-views'], nb: ['sec-nb'], tags: ['sec-tags'], search: ['sec-search'], backup: ['sec-backup'] };
-const SIDE_ORDER = ['sec-sections', 'sec-dviews', 'sec-dcal', 'sec-cal', 'sec-search', 'sec-views', 'sec-nb', 'sec-tags', 'sec-stats', 'sec-backup'];
+const SIDE_ORDER = ['sec-sections', 'sec-dviews', 'sec-dcal', 'sec-lviews', 'sec-cal', 'sec-search', 'sec-views', 'sec-nb', 'sec-tags', 'sec-stats', 'sec-backup'];
 function restoreSide() { const side = $('#side'); SIDE_ORDER.forEach(id => side.appendChild(document.getElementById(id))); }
 function openMPanel(name) {
   if (state.mpanel === name) { closeMPanel(); return; }
@@ -2323,7 +2790,7 @@ function closeMPanel() {
 }
 window.matchMedia('(min-width: 761px)').addEventListener('change', () => {
   closeMPanel();
-  if (state.section === 'days' && $('#loading').hidden) renderMain();   // 纪念日：电脑是左右两栏，手机是单独一页
+  if (state.section !== 'journal' && $('#loading').hidden) renderMain();   // 时间轴、现场：电脑是左右两栏，手机是单独一页
 });
 
 /* ---------- 事件 ---------- */
@@ -2345,8 +2812,50 @@ document.addEventListener('click', async ev => {
     if (t.id === 'lf-save') return saveLife();
     if (t.id === 'af-cancel') return cancelAnnEditor();
     if (t.id === 'af-del') return deleteAnn();
+    // 现场：编辑演出
+    if (t.id === 'sf-save') return saveShow();
+    if (t.id === 'sf-del') return deleteShow();
+    if (t.matches('[data-rate]')) {   // 点一颗星 = 几星；再点同一颗 = 少半颗
+      const ed = state.dEditing, k = +t.dataset.rate;
+      ed.rating = ed.rating === k ? k - 0.5 : k;
+      $('#sf-stars').innerHTML = ratePickerHTML(ed.rating); return;
+    }
+    if (t.id === 'rate-clear') { state.dEditing.rating = null; $('#sf-stars').innerHTML = ratePickerHTML(null); return; }
+    if (t.matches('[data-tkrm]')) {
+      const k = t.dataset.tkrm, inp = $('#tk-in-' + k);
+      if (inp && inp.value.trim()) addTokens(k, inp.value);   // 先收下正在打的字，免得丢
+      state.dEditing.lists[k].splice(+t.dataset.i, 1);
+      renderTokens(k, true); return;
+    }
+    if (t.matches('[data-tkadd]')) { const k = t.dataset.tkadd; addTokens(k, t.dataset.v); renderTokens(k, true); return; }
     return;
   }
+  // 现场：页面
+  if (t.matches('[data-lview]')) { state.section = 'live'; state.lview = t.dataset.lview; state.lopen = false; closeMPanel(); render(); scrollTop(); return; }
+  if (t.matches('[data-lcat]')) {   // 分类可以多选，再点一次取消
+    const c = t.dataset.lcat;
+    state.lcats = !c ? [] : state.lcats.includes(c) ? state.lcats.filter(x => x !== c) : [...state.lcats, c];
+    state.lsel = null; renderMain(); return;
+  }
+  if (t.matches('[data-ltag]')) {
+    const g = t.dataset.ltag;
+    state.ltags = state.ltags.includes(g) ? state.ltags.filter(x => x !== g) : [...state.ltags, g];
+    state.lsel = null; renderMain(); return;
+  }
+  if (t.matches('[data-show]')) {
+    state.lsel = t.dataset.show;
+    if (isPhone()) { state.lopen = true; renderMain(); scrollTop(); } else renderMain();
+    return;
+  }
+  if (t.matches('[data-showedit]')) return openShowEditor(showById(t.dataset.showedit), false);
+  if (t.id === 'show-back') { state.lopen = false; renderMain(); return; }
+  if (t.id === 'show-new') return openShowEditor(newShow(), true);
+  if (t.matches('[data-goshow]')) return goShow(t.dataset.goshow);
+  if (t.matches('[data-lq]')) return goLiveFilter({ lquery: t.dataset.lq });
+  if (t.matches('[data-lcatjump]')) return goLiveFilter({ lcats: [t.dataset.lcatjump] });
+  if (t.matches('[data-ltagjump]')) return goLiveFilter({ ltags: [t.dataset.ltagjump] });
+  if (t.id === 'lq-clear') return goLiveFilter({});
+  if (t.matches('[data-lyear]')) { state.lstatsYear = t.dataset.lyear; renderMain(); return; }
   // 纪念日：页面
   if (t.matches('[data-dview]')) { state.section = 'days'; state.dview = t.dataset.dview; state.dopen = false; state.lifeAge = null; closeMPanel(); render(); scrollTop(); return; }
   if (t.matches('[data-dgroup]')) {   // 分类可以多选，再点一次取消
@@ -2368,7 +2877,8 @@ document.addEventListener('click', async ev => {
   if (t.matches('[data-lifeage]')) { state.lifeAge = +t.dataset.lifeage; renderMain(); return; }
   if (t.matches('[data-openentry]')) {   // 从时间轴打开关联的手记；“← 返回”回到时间轴
     const id = t.dataset.openentry;
-    state.section = 'journal'; state.page = 'journal'; state.reading = null; state.readFrom = 'days';
+    state.readFrom = state.section === 'live' ? 'live' : 'days';
+    state.section = 'journal'; state.page = 'journal'; state.reading = null;
     renderSide(); openReader(id); return;
   }
   if (t.matches('[data-dcal]')) {
@@ -2393,7 +2903,7 @@ document.addEventListener('click', async ev => {
   if (t.id === 'rd-edit') { const e = state.entries.find(x => x.id === state.reading); if (e) openEditor(e, false, true); return; }
 
   // 板块 / 页面 / 手机面板
-  if (t.matches('[data-section]')) { state.section = t.dataset.section; state.page = 'journal'; state.reading = null; state.readFrom = null; state.dopen = false; closeMPanel(); render(); scrollTop(); return; }
+  if (t.matches('[data-section]')) { state.section = t.dataset.section; state.page = 'journal'; state.reading = null; state.readFrom = null; state.dopen = false; state.lopen = false; closeMPanel(); render(); scrollTop(); return; }
   if (t.matches('[data-mpanel]')) return openMPanel(t.dataset.mpanel);
   if (t.matches('[data-page]')) { state.page = t.dataset.page; state.reading = null; closeMPanel(); render(); scrollTop(); return; }
   if (t.id === 'stats-summary') { state.page = 'stats'; state.reading = null; render(); scrollTop(); return; }
@@ -2464,7 +2974,7 @@ document.addEventListener('click', async ev => {
     closeMPanel();
     await quietly(() => Store.client.auth.signOut());
     state.entries = []; state.tags = []; state.notebooks = []; state.urls.clear();
-    state.days = []; state.life = { key: 'life', birth: '', lifespan: 88 };
+    state.days = []; state.life = { key: 'life', birth: '', lifespan: 88 }; state.shows = [];
     $('#timeline').innerHTML = '';
     showLogin();
     return;
@@ -2473,6 +2983,7 @@ document.addEventListener('click', async ev => {
   // 主区
   if (t.id === 'new-btn' || t.id === 'fab' || t.id === 'empty-new') {
     if (state.section === 'days') return openAnnEditor(newAnn(), true);
+    if (state.section === 'live') return openShowEditor(newShow(), true);
     const inYears = state.page === 'journal' && state.view !== 'timeline' && state.anchor !== todayKey();
     const onDay = state.page === 'journal' && state.view === 'timeline' && state.day && state.day !== todayKey();
     return openEditor(newEntry(inYears ? state.anchor + 'T21:00' : onDay ? state.day + 'T21:00' : undefined), true);
@@ -2497,6 +3008,9 @@ document.addEventListener('click', async ev => {
   if (t.id === 'add-ann') return showAnnForm(true);
   if (t.id === 'ed-ann-cancel') return showAnnForm(false);
   if (t.matches('[data-rmann]')) { ed.anns = ed.anns.filter(x => x !== t.dataset.rmann); renderEdAnns(); return; }
+  if (t.id === 'add-show') return showShowForm(true);
+  if (t.id === 'ed-show-cancel') return showShowForm(false);
+  if (t.matches('[data-rmshow]')) { ed.shows = ed.shows.filter(x => x !== t.dataset.rmshow); renderEdShows(); return; }
   if (t.matches('[data-hashtag]')) return insertHashtag(ed.sug[+t.dataset.hashtag]);
   if (t.matches('[data-fmt]')) return applyFormat(t.dataset.fmt);
   if (t.id === 'ed-del') {
@@ -2532,7 +3046,7 @@ document.addEventListener('click', async ev => {
 
 // 点纸外面的空白处：编辑时 = 完成，阅读时 = 关闭
 $('#editor').addEventListener('mousedown', ev => {
-  if (ev.target.closest('#ed-tagsug, .fmt-bar')) { ev.preventDefault(); return; }   // 点标签提示、格式按钮时不让正文失去焦点
+  if (ev.target.closest('#ed-tagsug, .fmt-bar, .tk-sug')) { ev.preventDefault(); return; }   // 点标签提示、格式按钮、名字提示时不让输入框失去焦点
   if (ev.target.id !== 'editor') return;
   if (state.editing) saveEditor();
   else if (state.dEditing) cancelAnnEditor();
@@ -2545,6 +3059,17 @@ document.addEventListener('input', ev => {
   if (t.id === 'search') { state.query = t.value; goJournal(); renderMain(); renderCalendar(); return; }
   if (t.id === 'tag-search') { state.tagQuery = t.value; renderSide(); return; }
   if (t.id === 'af-title') { fitAnnTitle(); return; }
+  if (t.id === 'live-search') { state.lquery = t.value; updateLiveRows(); return; }
+  if (t.matches('[data-tk]') && state.dEditing) {   // 阵容等：打了顿号、逗号就分成一个个名字
+    const k = t.dataset.tk;
+    if (!ev.isComposing && TK_SPLIT.test(t.value)) {
+      const parts = t.value.split(TK_SPLIT), rest = parts.pop();
+      addTokens(k, parts.join('、'));
+      renderTokens(k, true);
+      const inp = $('#tk-in-' + k); inp.value = rest.trimStart(); tokenSuggest(inp);
+    } else tokenSuggest(t);
+    return;
+  }
   if (t.id === 'anchor') { if (t.value) { state.anchor = t.value; state.calMonth = t.value.slice(0, 7); render(); } return; }
   if (!state.editing) return;
   const e = state.editing.e;
@@ -2555,10 +3080,15 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', async ev => {
   const t = ev.target;
-  if (state.dEditing && state.dEditing.kind === 'ann') {
+  if (state.dEditing && (state.dEditing.kind === 'ann' || state.dEditing.kind === 'show')) {
     const ed = state.dEditing;
     if (t.matches('[data-lkentry]')) { if (t.checked) ed.sel.add(t.dataset.lkentry); else ed.sel.delete(t.dataset.lkentry); return; }
     if (t.id === 'lk-day' && t.value) { ed.lkDay = t.value; ed.lkDayTouched = true; renderAnnLinks(); $('#lk-day').focus(); return; }
+    if (ed.kind === 'show') {
+      if (t.id === 'sf-date' && t.value && !ed.lkDayTouched) { ed.lkDay = t.value.slice(0, 10); renderAnnLinks(); }
+      if (t.id === 'sf-work') autofillShow(t.value.trim());
+      return;
+    }
     if (t.id === 'af-countdown' || t.id === 'af-memorial') { ed.flagsTouched = true; return; }
     if (t.id === 'af-date' && t.value) {
       // 新记的日子：选了以后的日期，自动勾上“倒数日”（自己改过勾选就不动）
@@ -2569,6 +3099,7 @@ document.addEventListener('change', async ev => {
     }
   }
   if (t.id === 'ed-ann-pick' && t.value && state.editing) { state.editing.anns.push(t.value); renderEdAnns(); showAnnForm(false); return; }
+  if (t.id === 'ed-show-pick' && t.value && state.editing) { state.editing.shows.push(t.value); renderEdShows(); showShowForm(false); return; }
   if (t.id === 'ed-file' && t.files.length) { const files = [...t.files]; t.value = ''; await addPhotos(files); }
   if (t.id === 'ed-audio-file' && t.files.length) { const files = [...t.files]; t.value = ''; await addAudios(files); }
   if (t.id === 'import-file' && t.files[0]) { closeMPanel(); await importData(t.files[0]); t.value = ''; }
@@ -2592,6 +3123,7 @@ document.addEventListener('pointerup', ev => { if (ev.target.id === 'ed-body') s
 document.addEventListener('focusout', ev => {
   if (ev.target.id === 'ed-body') setTimeout(renderTagSuggest, 200);
   if (ev.target.id === 'new-nb') setTimeout(() => finishAddingNotebook(true), 0);
+  if (ev.target.dataset && ev.target.dataset.tk) { const box = $('#tks-' + ev.target.dataset.tk); setTimeout(() => { if (box) box.hidden = true; }, 150); }
 });
 
 document.addEventListener('keydown', ev => {
@@ -2608,8 +3140,11 @@ document.addEventListener('keydown', ev => {
   }
 
   if (state.dEditing) {
+    const k = state.dEditing.kind, tk = ev.target.dataset && ev.target.dataset.tk;
     if (ev.key === 'Escape') { ev.preventDefault(); cancelAnnEditor(); }
-    else if (mod && ev.key === 'Enter') { ev.preventDefault(); const k = state.dEditing.kind; if (k === 'life') saveLife(); else saveAnn(); }
+    else if (mod && ev.key === 'Enter') { ev.preventDefault(); if (k === 'life') saveLife(); else if (k === 'show') saveShow(); else saveAnn(); }
+    else if (tk && ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); if (ev.target.value.trim()) { addTokens(tk, ev.target.value); renderTokens(tk, true); } }
+    else if (tk && ev.key === 'Backspace' && !ev.target.value && state.dEditing.lists[tk].length) { ev.preventDefault(); state.dEditing.lists[tk].pop(); renderTokens(tk, true); }
     return;
   }
   if (state.editing) {
@@ -2626,6 +3161,11 @@ document.addEventListener('keydown', ev => {
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if (typing) {
     if (ev.key === 'Escape' && document.activeElement.id === 'search') { ev.target.value = ''; state.query = ''; render(); }
+    return;
+  }
+  if (state.section === 'live') {
+    if (!mod && ev.key.toLowerCase() === 'n') { ev.preventDefault(); openShowEditor(newShow(), true); }
+    else if (ev.key === 'Escape' && state.lopen) { ev.preventDefault(); state.lopen = false; renderMain(); }
     return;
   }
   if (state.section !== 'journal') {

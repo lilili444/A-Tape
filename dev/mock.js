@@ -1,7 +1,7 @@
 /* 本地预览用的假数据：打开 index.html?mock 时加载。
    用内存代替 Supabase，不需要登录，也不会读写任何真实数据。刷新页面就恢复原样。 */
 (function () {
-  const db = { entries: new Map(), tags: new Map(), notebooks: new Map(), meta: new Map(), anniversaries: new Map() };
+  const db = { entries: new Map(), tags: new Map(), notebooks: new Map(), meta: new Map(), anniversaries: new Map(), shows: new Map() };
   const files = new Map();
   const key = (s, o) => s === 'meta' ? o.key : o.id;
   const pad = n => String(n).padStart(2, '0');
@@ -67,6 +67,20 @@
   ].forEach(([emoji, title, offset, group, opt = {}], i) => {
     const id = 'mock-a' + i;
     db.anniversaries.set(id, { id, title, emoji, date: dk(offset), group, repeat: 'none', countMode: 'next', life: false, note: '', createdAt: day(Math.max(offset, 30)).slice(0, 10) + 'T00:00:00Z', updatedAt: null, ...opt });
+  });
+
+  // 现场示例（都是假的）
+  const at = (offset, time) => dk(offset) + 'T' + time;
+  [
+    ['🎭', '示例音乐剧 2026 巡演', '示例音乐剧', '音乐剧', 40, '19:30', '伦敦', '示例剧院', { cast: ['演员甲', '演员乙', '演员丙'], tags: ['英文原版'], rating: 5, price: 65, paid: 65, currency: 'GBP', channel: '官网', duration: 165, friends: ['朋友A'], entries: ['mock-7'] }],
+    ['🎸', '示例乐队 巡演 · 广州站', '示例乐队', '乐队', 105, '20:00', '广州', '示例 Livehouse', { cast: ['示例乐队'], rating: 4.5, price: 280, paid: 300, other: 20, channel: '大麦', setlist: '第一首歌\n第二首歌\n安可曲' }],
+    ['🎤', '示例音乐会', '示例音乐会', '音乐会', 220, '15:00', '深圳', '示例音乐厅', { cast: ['演员甲', '歌手丁'], guests: ['嘉宾戊'], tags: ['音乐剧 Con/Gala'], rating: 4, price: 480, paid: 450, channel: '闲鱼', seat: '1楼 8排 12座' }],
+    ['🎭', '示例音乐剧（中文版）', '示例音乐剧', '音乐剧', 400, '19:30', '上海', '示例大剧院', { cast: ['演员乙'], tags: ['英文原版'], rating: 3.5, price: 380, paid: 380 }],
+    ['🎶', '示例音乐节 · 跨年', '', '音乐节', 380, '20:00', '佛山', '示例公园', { brands: ['示例厂牌'], price: 399, paid: 399, friends: ['朋友A', '朋友B'] }],
+    ['🎸', '以后的演出（示例）', '示例乐队', '乐队', -25, '20:00', '广州', '示例 Livehouse', { price: 300 }],
+  ].forEach(([emoji, name, work, category, offset, time, city, venue, opt], i) => {
+    const id = 'mock-s' + i;
+    db.shows.set(id, { id, emoji, name, work, category, date: at(offset, time), city, venue, createdAt: '2026-01-01T00:00:00Z', updatedAt: null, ...opt });
   });
 
   window.__TEST_STORE__ = {
