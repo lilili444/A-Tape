@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
 <!-- 配色主题：在样式加载前先定好，打开时不会先闪一下默认颜色（选项和 app.js 里的 THEMES 对应） -->
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('journal:theme')) || 'paper'; } catch (e) {}</script>
-<link rel="stylesheet" href="style.css?v=0.12.1">
+<link rel="stylesheet" href="style.css?v=0.13.0">
 </head>
 <body>
 <div class="app">
@@ -33,6 +33,13 @@
     <section class="sec" id="sec-dcal" aria-label="时间轴日历"><div id="days-cal"></div></section>
     <!-- 现场板块：页面列表（只在现场板块显示） -->
     <section class="sec" id="sec-lviews" aria-label="现场页面"><ul class="nav" id="lview-list"></ul></section>
+    <!-- 现场板块：列表 / 卡片切换 + 分类（手机在顶部“视图”面板里） -->
+    <section class="sec" id="sec-lfilter" aria-label="现场的显示方式和分类">
+      <p class="nav-label">显示</p>
+      <ul class="nav" id="lmode-list"></ul>
+      <p class="nav-label" id="lcat-label">分类</p>
+      <ul class="nav" id="lcat-list"></ul>
+    </section>
 
     <section class="sec" id="sec-cal" aria-label="日历"><div id="mini-cal"></div></section>
 
@@ -101,6 +108,7 @@
     <button type="button" data-section="journal">‹ 手记</button>
     <button type="button" data-lview="list">现场</button>
     <button type="button" data-lview="stats">统计</button>
+    <button type="button" data-mpanel="lfilter" aria-expanded="false">视图</button>
     <button type="button" data-mpanel="backup" aria-expanded="false">设置</button>
   </header>
   <div class="mpanel" id="mpanel" hidden></div>
@@ -141,10 +149,10 @@
 <div class="overlay lightbox" id="lightbox" hidden><img alt="照片大图"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="config.js?v=0.12.1"></script>
+<script src="config.js?v=0.13.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9"></script>
 <!-- 本地预览：网址后面加 ?mock 就用假数据，不连 Supabase（见 dev/mock.js） -->
 <script>if (/[?&]mock\b/.test(location.search)) document.write('<script src="dev/mock.js"><\/script>');</script>
-<script src="app.js?v=0.12.1"></script>
+<script src="app.js?v=0.13.0"></script>
 </body>
 </html>

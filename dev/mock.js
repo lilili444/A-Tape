@@ -72,7 +72,7 @@
   // 现场示例（都是假的）
   const at = (offset, time) => dk(offset) + 'T' + time;
   [
-    ['🎭', '示例音乐剧 2026 巡演', '示例音乐剧', '音乐剧', 40, '19:30', '伦敦', '示例剧院', { cast: ['演员甲', '演员乙', '演员丙'], tags: ['英文原版'], rating: 5, price: 65, paid: 65, currency: 'GBP', channel: '官网', duration: 165, friends: ['朋友A'], entries: ['mock-7'] }],
+    ['🎭', '示例音乐剧 2026 巡演', '示例音乐剧', '音乐剧', 40, '19:30', '伦敦', '示例剧院', { bg: '#3d2a4f', cast: ['演员甲', '演员乙', '演员丙'], tags: ['英文原版'], rating: 5, price: 65, paid: 65, currency: 'GBP', channel: '官网', duration: 165, friends: ['朋友A'], entries: ['mock-7'] }],
     ['🎸', '示例乐队 巡演 · 广州站', '示例乐队', '乐队', 105, '20:00', '广州', '示例 Livehouse', { cast: ['示例乐队'], rating: 4.5, price: 280, paid: 300, other: 20, channel: '大麦', setlist: '第一首歌\n第二首歌\n安可曲' }],
     ['🎤', '示例音乐会', '示例音乐会', '音乐会', 220, '15:00', '深圳', '示例音乐厅', { cast: ['演员甲', '歌手丁'], guests: ['嘉宾戊'], tags: ['音乐剧 Con/Gala'], rating: 4, price: 480, paid: 450, channel: '闲鱼', seat: '1楼 8排 12座' }],
     ['🎭', '示例音乐剧（中文版）', '示例音乐剧', '音乐剧', 400, '19:30', '上海', '示例大剧院', { cast: ['演员乙'], tags: ['英文原版'], rating: 3.5, price: 380, paid: 380 }],
