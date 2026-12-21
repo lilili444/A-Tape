@@ -66,7 +66,7 @@ button { cursor: pointer; }
 .side.days-mode .sec:not(#sec-backup):not(#sec-dviews):not(#sec-dcal):not(#sec-theme) { display: none; }
 .side:not(.days-mode) #sec-dviews, .side:not(.days-mode) #sec-dcal { display: none; }
 
-/* 板块切换：手记 / 纪念日 */
+/* 板块切换：手记 / 时间轴 / 现场 */
 .sections { display: flex; gap: 16px; border-bottom: 1px solid var(--rule); padding-bottom: 8px; }
 .sections button { border: 0; background: none; padding: 0; font-size: 15px; color: var(--ink-soft); letter-spacing: .08em; }
 .sections button:hover { color: var(--ink); }
@@ -675,6 +675,87 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 /* 人生页最后的时间刻度 */
 .life .tscale { margin-top: 8px; padding: 18px 0; border-top: 1px solid var(--rule); }
 
+/* ---------- 现场（v0.12） ----------
+   电脑：左边列表 + 右边详情（和时间轴一样）；手机：一栏，点开进详情页。统计和手记统计页同一套样式。 */
+.side.live-mode .sec:not(#sec-backup):not(#sec-lviews):not(#sec-theme) { display: none; }
+.side:not(.live-mode) #sec-lviews { display: none; }
+.lv-search input { width: 100%; border: 0; border-bottom: 1px solid var(--rule); background: transparent; font-size: 15px; padding: 6px 2px; }
+.lv-search input:focus { outline: none; border-bottom-color: var(--ink); }
+.lv-search input::placeholder { color: var(--faint); }
+.chips.lv-tags { margin-top: 0; gap: 16px; }
+.chips.lv-tags button { font-size: 13px; }
+.lv-year { margin: 22px 0 0; font-family: var(--font-display); font-size: 22px; font-variant-numeric: lining-nums; color: var(--ink-soft); }
+.lv-row { width: 100%; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; align-items: start; border: 0; border-bottom: 1px solid var(--rule); background: none; padding: 12px 0; text-align: left; }
+.lv-row:last-child { border-bottom: 0; }
+.lv-emoji { font-size: 20px; line-height: 1.5; text-align: center; }
+.lv-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-soft); vertical-align: middle; }
+.lv-when { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-family: var(--font-display); font-size: 14px; color: var(--ink-soft); font-variant-numeric: lining-nums tabular-nums; }
+.lv-ago { font-family: var(--font-body); font-size: 12px; }
+.lv-name { font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
+.lv-row:hover .lv-name, .lv-row[aria-current="true"] .lv-name { color: var(--accent); }
+.lv-row.future .lv-when { color: var(--accent); }
+/* 详情 */
+.lv-tagline { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.lv-tagline button, .lv-names button, .lv-link { border: 0; background: none; padding: 0; font-size: 14px; color: var(--accent); }
+.lv-info { margin: 18px 0 0; }
+.lv-info div { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 12px; padding: 7px 0; border-bottom: 1px dashed var(--rule); font-size: 15px; }
+.lv-info dt { color: var(--ink-soft); font-size: 13px; padding-top: 2px; }
+.lv-info dd { margin: 0; overflow-wrap: anywhere; }
+.lv-info .lv-link { font-size: 15px; }
+.lv-people { margin-top: 22px; }
+.lv-people .d-label { margin-bottom: 4px; }
+.lv-names { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.lv-names button { color: var(--ink); font-size: 15px; }
+.lv-names button:hover, .lv-tagline button:hover, .lv-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.lv-songs { margin-top: 24px; }
+.lv-songs .d-label { margin-bottom: 4px; }
+.lv-songs ol { margin: 0; padding-left: 1.8em; font-size: 15px; }
+.lv-jump { margin: 24px 0 0; }
+/* 星星：半颗用一半重点色、一半细线色 */
+.stars { display: inline-flex; gap: 2px; }
+.stars i { font-style: normal; color: var(--rule); }
+.stars i.on, .sf-stars button[data-rate].on { color: var(--accent); }
+.stars i.half, .sf-stars button[data-rate].half { background: linear-gradient(90deg, var(--accent) 50%, var(--rule) 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* 记一场 / 编辑演出 */
+.show-form { width: min(560px, 100%); }
+.sf-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+.sf-money { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tk-wrap { margin-bottom: 20px; }
+.tk-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; padding: 4px 0; border-bottom: 1px solid var(--rule); }
+.tk-box:focus-within { border-bottom-color: var(--ink); }
+.tk { display: inline-flex; align-items: center; padding: 0 0 0 9px; border: 1px solid var(--rule); border-radius: 14px; font-size: 14px; line-height: 1.75; }
+.tk button { border: 0; background: none; color: var(--ink-soft); padding: 0 7px 0 5px; font-size: 14px; line-height: 1; }
+.tk button:hover { color: var(--danger); }
+.tk-input { flex: 1 1 120px; min-width: 100px; border: 0; background: transparent; font-size: 16px; padding: 2px; }
+.tk-input:focus { outline: none; }
+.tk-input::placeholder { color: var(--faint); }
+.tk-sug { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-top: 6px; }
+.tk-sug[hidden] { display: none; }
+.tk-sug button { border: 0; background: none; padding: 0; font-size: 14px; color: var(--accent); }
+.sf-stars { display: flex; align-items: center; gap: 2px; margin: 0 0 20px; }
+.sf-stars button[data-rate] { border: 0; background: none; padding: 0 2px; font-size: 26px; line-height: 1.2; color: var(--rule); }
+.sf-rate-n { margin-left: 10px; font-size: 13px; color: var(--ink-soft); }
+/* 统计 */
+.lv-money .st-cell .num { font-size: 30px; }
+.lv-money .st-cell.lead .num { font-size: 40px; }
+.lv-stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 56px; }
+.lv-rank ol { list-style: none; margin: 10px 0 0; padding: 0; }
+.lv-rank li > button, .lv-rank li > div { width: 100%; display: grid; grid-template-columns: 1.6em minmax(0, 1fr) 28% 3.8em; gap: 10px; align-items: center; border: 0; background: none; padding: 5px 0; text-align: left; font-size: 15px; }
+.lv-rank.no-i li > div { grid-template-columns: minmax(0, 1fr) 40% 3.8em; }
+.rk-i { font-family: var(--font-display); color: var(--ink-soft); font-variant-numeric: lining-nums tabular-nums; }
+.rk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-bar { height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; }
+.rk-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.rk-n { font-size: 13px; color: var(--ink-soft); text-align: right; white-space: nowrap; }
+.lv-rank li > button:hover .rk-name { color: var(--accent); }
+.lv-rank .muted { margin-top: 6px; }
+.ycal { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 28px; margin-top: 12px; }
+.yc-h { margin: 0 0 4px; font-size: 13px; color: var(--ink-soft); }
+.yc-g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.yc-d { display: grid; place-items: center; aspect-ratio: 1; border: 0; background: none; padding: 0; border-radius: 50%; font-family: var(--font-display); font-size: 11px; line-height: 1; color: var(--faint); font-variant-numeric: lining-nums tabular-nums; }
+.yc-d.on { background: var(--accent); color: var(--sheet); }
+.yc-d.is-today { color: var(--ink); font-weight: 600; }
+
 /* ---------- 手机 ---------- */
 @media (max-width: 760px) {
   .app { display: block; height: auto; min-height: 100%; }
@@ -760,6 +841,19 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   .today > .td-col + .td-col, .d-side { border-left: 0; padding-left: 0; }
   .fmt-bar button { padding: 4px 11px; font-size: 16px; }
   .life .tscale { margin-top: 18px; }
+
+  /* 现场 */
+  .lbar { grid-template-columns: repeat(4, 1fr); }   /* ‹手记 现场 统计 设置 */
+  .lv-search input { font-size: 16px; }
+  .lv-stats { grid-template-columns: 1fr; }
+  .ycal { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; }
+  .sf-money { grid-template-columns: 1fr 1fr; }
+  .lv-sum { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lv-money { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lv-sum .st-cell .num { font-size: 32px; }
+  .lv-sum .st-cell.lead .num { font-size: 40px; }
+  .lv-money .st-cell .num { font-size: 26px; }
+  .lv-money .st-cell.lead .num { font-size: 34px; }
 }
 @media (max-width: 340px) {
   .mbar { grid-template-columns: repeat(3, 1fr); height: auto; }

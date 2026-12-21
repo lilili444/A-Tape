@@ -1,5 +1,5 @@
 -- ============================================================
--- 磁带（手记 + 纪念日）· Supabase 数据库设置（完整版）
+-- 一卷磁带（手记 + 时间轴 + 现场）· Supabase 数据库设置（完整版）
 -- 用法：Supabase 后台 → SQL Editor → New query → 粘贴全部内容 → Run
 -- 可以重复运行，不会删掉已有数据。
 -- ============================================================
@@ -16,10 +16,11 @@ create table if not exists public.records (
   primary key (user_id, store, id)
 );
 
--- 允许的种类：entries 日记 / tags 标签 / notebooks 日记本 / meta 设置 / anniversaries 纪念日（筹备中）
+-- 允许的种类：entries 日记 / tags 标签 / notebooks 日记本 / meta 设置 / anniversaries 时间轴上的日子 / shows 现场的演出（v0.12 加的）
+-- 加了新种类以后，要在 SQL Editor 里把这个文件再运行一次，否则新种类的数据存不进去
 alter table public.records drop constraint if exists records_store_check;
 alter table public.records add constraint records_store_check
-  check (store in ('entries', 'tags', 'notebooks', 'meta', 'anniversaries'));
+  check (store in ('entries', 'tags', 'notebooks', 'meta', 'anniversaries', 'shows'));
 
 -- 2. 权限：每个人只能读写自己的数据 ---------------------------
 alter table public.records enable row level security;

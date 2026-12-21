@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
 <!-- 配色主题：在样式加载前先定好，打开时不会先闪一下默认颜色（选项和 app.js 里的 THEMES 对应） -->
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('journal:theme')) || 'paper'; } catch (e) {}</script>
-<link rel="stylesheet" href="style.css?v=0.11.1">
+<link rel="stylesheet" href="style.css?v=0.12.0">
 </head>
 <body>
 <div class="app">
@@ -25,11 +25,14 @@
     <nav class="sections" id="sec-sections" aria-label="板块">
       <button type="button" data-section="journal" aria-current="true">手记</button>
       <button type="button" data-section="days" aria-current="false">时间轴</button>
+      <button type="button" data-section="live" aria-current="false">现场</button>
     </nav>
 
     <!-- 时间轴板块：页面列表 + emoji 日历（只在时间轴板块显示；手机上日历是单独一页） -->
     <section class="sec" id="sec-dviews" aria-label="时间轴页面"><ul class="nav" id="dview-list"></ul></section>
     <section class="sec" id="sec-dcal" aria-label="时间轴日历"><div id="days-cal"></div></section>
+    <!-- 现场板块：页面列表（只在现场板块显示） -->
+    <section class="sec" id="sec-lviews" aria-label="现场页面"><ul class="nav" id="lview-list"></ul></section>
 
     <section class="sec" id="sec-cal" aria-label="日历"><div id="mini-cal"></div></section>
 
@@ -93,6 +96,13 @@
     <button type="button" data-dview="cal">日历</button>
     <button type="button" data-mpanel="backup" aria-expanded="false">设置</button>
   </header>
+  <!-- 手机：现场板块的顶部栏 -->
+  <header class="mbar lbar" id="lbar" hidden>
+    <button type="button" data-section="journal">‹ 手记</button>
+    <button type="button" data-lview="list">现场</button>
+    <button type="button" data-lview="stats">统计</button>
+    <button type="button" data-mpanel="backup" aria-expanded="false">设置</button>
+  </header>
   <div class="mpanel" id="mpanel" hidden></div>
   <div class="mscrim" id="mscrim" hidden></div>
 
@@ -115,7 +125,7 @@
 <div class="login" id="login" hidden>
   <form class="login-sheet" id="login-form" novalidate>
     <h1>一卷磁带</h1>
-    <p class="muted">登录后才能看到你的手记和时间轴。</p>
+    <p class="muted">登录后才能看到你的手记、时间轴和现场。</p>
     <label for="login-email">邮箱</label>
     <input id="login-email" type="email" autocomplete="username" required>
     <label for="login-password">密码</label>
@@ -131,10 +141,10 @@
 <div class="overlay lightbox" id="lightbox" hidden><img alt="照片大图"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="config.js?v=0.11.1"></script>
+<script src="config.js?v=0.12.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9"></script>
 <!-- 本地预览：网址后面加 ?mock 就用假数据，不连 Supabase（见 dev/mock.js） -->
 <script>if (/[?&]mock\b/.test(location.search)) document.write('<script src="dev/mock.js"><\/script>');</script>
-<script src="app.js?v=0.11.1"></script>
+<script src="app.js?v=0.12.0"></script>
 </body>
 </html>
