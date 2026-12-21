@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.12.1';
+const APP_VERSION = '0.13.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -232,6 +232,7 @@ const state = {
   ltags: [],                   // 只看这些标签（可以多选，要同时有）
   lquery: '',                  // 搜索
   lstatsYear: 'all',           // 统计看哪一年
+  lmode: readPref('liveMode', 'list') === 'card' ? 'card' : 'list',   // 现场列表：list 列表 / card 卡片（v0.13，每台设备各自记）
 };
 const tagById = id => state.tags.find(t => t.id === id);
 const tagName = id => (tagById(id) || {}).name || '';
@@ -550,6 +551,14 @@ function renderSide() {
   $('#lview-list').innerHTML = LVIEWS.map(v =>
     `<li><button type="button" data-lview="${v.id}" aria-current="${state.section === 'live' && state.lview === v.id}"><span>${v.label}</span>${v.id === 'list' ? `<span class="n">${state.shows.length}</span>` : ''}</button></li>`).join('');
   document.querySelectorAll('#lbar [data-lview]').forEach(b => b.setAttribute('aria-current', String(state.lview === b.dataset.lview)));
+  // 现场：列表 / 卡片 + 分类（分类可以多选）
+  const inList = state.section === 'live' && state.lview === 'list';
+  $('#lmode-list').innerHTML = [['list', '列表'], ['card', '卡片']].map(([id, label]) =>
+    `<li><button type="button" data-lmode="${id}" aria-current="${inList && state.lmode === id}"><span>${label}</span></button></li>`).join('');
+  const cats = countBy(state.shows, s => s.category);
+  $('#lcat-list').innerHTML = cats.length ? [['', '全部', state.shows.length], ...cats.map(([c, n]) => [c, c, n])].map(([c, label, n]) =>
+    `<li><button type="button" data-lcat="${esc(c)}" aria-current="${inList && (c ? state.lcats.includes(c) : !state.lcats.length)}"><span>${esc(label)}</span><span class="n">${n}</span></button></li>`).join('') : '';
+  $('#lcat-label').hidden = !cats.length;
 
   $('#views').innerHTML = VIEWS.map(v =>
     `<li><button type="button" data-view="${v.id}" aria-current="${state.page === 'journal' && state.view === v.id}"><span>${v.label}</span></button></li>`).join('');
@@ -1380,7 +1389,10 @@ function annDirty() {
   return ['emoji', 'title', 'date', 'group', 'repeat', 'countdown', 'memorial', 'life', 'remind', 'note'].some(k => now[k] !== ed.a[k])
     || now.entries.length !== ed.a.entries.length || now.entries.some(id => !ed.a.entries.includes(id));
 }
-function closeAnnEditor() { state.dEditing = null; $('#editor').hidden = true; $('#editor').innerHTML = ''; }
+function closeAnnEditor() {
+  const ed = state.dEditing;
+  if (ed && ed.kind === 'show') ed.posterAdded.forEach(p => quietly(() => Store.delPhoto(p)));   // 上传了但没保存的海报
+  state.dEditing = null; $('#editor').hidden = true; $('#editor').innerHTML = ''; }
 async function cancelAnnEditor() {
   if (annDirty() && !await askConfirm('放弃这次修改？', '放弃')) return;
   closeAnnEditor();
@@ -1517,9 +1529,10 @@ async function saveLife() {
        city, venue 剧场, seat 座位号, tags / cast 阵容 / guests 嘉宾 / brands 厂牌 / friends 同行好友: [文字],
        rating 0.5–5（null 没评分）, price 票价, paid 实付, other 其它（数字，null 没填）, currency 货币,
        channel 渠道, duration 分钟（null 按 120 算）, setlist 歌单（一行一首）, note 备注,
-       status 状态（'' 正常 / SHOW_STATUS 里的一种：没去成，v0.12.1）, entries 关联的手记 id, createdAt, updatedAt }
+       status 状态（'' 正常 / SHOW_STATUS 里的一种：没去成，v0.12.1）, entries 关联的手记 id, createdAt, updatedAt,
+       poster 海报（photos 桶里的照片 id，null 没有）, bg / fg 卡片的背景色 / 文字色（'#rrggbb'，'' 跟随配色）（v0.13） }
    没去成的演出（已取消 / 未赴约 / 延期）留在现场列表里，但不上时间轴、不算进统计。
-   不存海报、票根等图片（免费版空间有限）。
+   海报（v0.13）：和手记照片放在同一个 photos 桶，压缩到长边 1200px。不存票根等其它图片。
    时间轴：每场演出自动出现在时间轴上（showItem()，不复制到 anniversaries）。演出的分类就是时间轴的分类，
    另外时间轴多一个“现场”分类 = 所有演出。以后的演出出现在“今日 → 倒数日”。
    两个页面：现场（电脑上左边列表、右边详情）/ 统计
@@ -1535,10 +1548,70 @@ const SHOW_STATUS = { cancelled: '已取消', missed: '未赴约', postponed: '�
 const attended = s => !s.status;   // 正常（去了 / 还没到）的演出
 const statusTag = s => s.status ? `<span class="lv-status">${SHOW_STATUS[s.status]}</span>` : '';
 
+/* ----- 海报和卡片颜色（v0.13） ----- */
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+const POSTER_MAX = 1200;   // 海报长边，一张大约 100–200KB
+// 文字色没选时：背景深就用浅字，背景浅就用深字
+function autoFg(bg) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(bg.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.25 ? '#262421' : '#f7f4ee';
+}
+const showFg = s => s.fg || (s.bg ? autoFg(s.bg) : '');
+const colorStyle = s => s.bg ? ` style="--c-bg:${s.bg};--c-fg:${showFg(s)}"` : '';
+// 从海报里取一个主色当卡片背景：缩成 40×40，按颜色分组，取最多（鲜艳的多算一点）的一组，再调得柔和一点
+function posterColors(src) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const n = 40, c = document.createElement('canvas');
+      c.width = n; c.height = n;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, n, n);
+      const px = ctx.getImageData(0, 0, n, n).data, bins = new Map();
+      for (let i = 0; i < px.length; i += 4) {
+        const r = px[i], g = px[i + 1], b = px[i + 2];
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0;
+        const k = (r >> 5) * 64 + (g >> 5) * 8 + (b >> 5), w = 1 + sat * 2;
+        const o = bins.get(k) || { w: 0, r: 0, g: 0, b: 0 };
+        o.w += w; o.r += r * w; o.g += g * w; o.b += b * w; bins.set(k, o);
+      }
+      const best = [...bins.values()].sort((x, y) => y.w - x.w)[0];
+      let [h, sl, l] = rgbToHsl(best.r / best.w, best.g / best.w, best.b / best.w);
+      sl = Math.min(sl, 0.55); l = Math.min(Math.max(l, 0.16), 0.86);
+      const bg = hslToHex(h, sl, l);
+      resolve({ bg, fg: autoFg(bg) });
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+function hslToHex(h, s, l) {
+  const f = k => { const a = s * Math.min(l, 1 - l), t = (k + h / 30) % 12; return l - a * Math.max(-1, Math.min(t - 3, 9 - t, 1)); };
+  return '#' + [f(0), f(8), f(4)].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+}
+const ICON = {
+  date: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',
+  place: '<path d="M12 21s-6-6.2-6-11a6 6 0 0 1 12 0c0 4.8-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>',
+  cast: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/>',
+  price: '<circle cx="12" cy="12" r="8.5"/><path d="M9 7.5l3 4 3-4M8.5 12.5h7M8.5 15.5h7M12 11.5V18"/>',
+  seat: '<path d="M4 7h16v3.5a1.5 1.5 0 0 0 0 3V17H4v-3.5a1.5 1.5 0 0 0 0-3zM14 7v10"/>',
+};
+const icon = k => `<svg class="lc-i" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+
 function normalizeShow(raw) {
   const s = { name: '', work: '', category: '', emoji: '', city: '', venue: '', seat: '', rating: null, price: null, paid: null, other: null,
     currency: 'CNY', channel: '', duration: null, setlist: '', note: '', status: '', ...raw };
   if (!SHOW_STATUS[s.status]) s.status = '';
+  if (!s.poster) s.poster = null;
+  ['bg', 'fg'].forEach(k => { if (!HEX_RE.test(s[k] || '')) s[k] = ''; });
   Object.keys(SHOW_LISTS).forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
   if (!Array.isArray(s.entries)) s.entries = [];
   if (!/^\d{4}-\d{2}-\d{2}/.test(s.date || '')) s.date = todayKey() + 'T19:30';
@@ -1599,6 +1672,30 @@ function liveRowsHTML(list, selId) {
   }
   return html;
 }
+// 卡片视图：左边海报（没有海报就放 emoji），右边主要信息；颜色是这场演出自己的
+function cardsHTML(list) {
+  if (!list.length) return liveRowsHTML(list);
+  const today = todayKey();
+  let html = '', year = '';
+  for (const s of list) {
+    const y = s.date.slice(0, 4), k = showDay(s), n = dayDiff(k, today);
+    if (y !== year) { year = y; html += `<p class="lv-year">${y}</p>`; }
+    const [, m, d] = k.split('-').map(Number), price = s.price ?? s.paid;
+    const row = (ic, text) => text ? `<span class="lc-row">${icon(ic)}<span>${text}</span></span>` : '';
+    html += `<button type="button" class="lv-card${s.bg ? ' colored' : ''}${s.status ? ' off' : ''}" data-show="${s.id}"${colorStyle(s)}>
+      <span class="lc-poster">${s.poster ? `<img data-photo="${s.poster}" alt="" loading="lazy">` : `<span class="lc-emoji" aria-hidden="true">${esc(s.emoji || SHOW_EMOJI)}</span>`}</span>
+      <span class="lc-body"><span class="lc-name">${esc(showName(s))}</span>
+        ${row('date', `${y}年${m}月${d}日 ${wkOf(k)} ${s.date.slice(11, 16)}`)}
+        ${row('place', esc([s.city, s.venue].filter(Boolean).join(' ｜ ')))}
+        ${row('cast', esc(s.cast.join(', ')))}
+        ${row('price', price != null ? `${fmtMoney(price)} ${esc(s.currency || 'CNY')}` : '')}
+        ${row('seat', esc(s.seat))}
+        <span class="lc-foot"><span class="lc-ago">${n === 0 ? '就是今天' : n > 0 ? `已过去 ${fmtN(n)} 天` : `还有 ${fmtN(-n)} 天`}</span>${statusTag(s)}</span>
+      </span></button>`;
+  }
+  return html;
+}
+const liveListHTML = list => state.lmode === 'card' ? cardsHTML(list) : liveRowsHTML(list, isPhone() ? null : state.lsel);
 function setLiveTitle(list) {
   const parts = [...state.lcats, ...state.ltags.map(t => '#' + t)];
   setTitle(parts.length ? parts.join(' + ') : '现场', `${list.length} 场`);
@@ -1607,7 +1704,7 @@ function setLiveTitle(list) {
 function updateLiveRows() {
   const list = filteredShows();
   setLiveTitle(list);
-  if ($('#live-rows')) $('#live-rows').innerHTML = liveRowsHTML(list, isPhone() ? null : state.lsel);
+  if ($('#live-rows')) { $('#live-rows').innerHTML = liveListHTML(list); hydrate($('#live-rows')); }
 }
 function renderLList() {
   const cats = showPool('category'), tags = showPool('tags');
@@ -1617,16 +1714,16 @@ function renderLList() {
   let sel = showById(state.lsel);
   if (!sel || !list.includes(sel)) { sel = list.find(s => showDay(s) <= todayKey()) || list[0] || null; state.lsel = sel ? sel.id : null; }   // 默认看最近看过的一场
   setLiveTitle(list);
-  const phone = isPhone();
-  if (phone && state.lopen && sel) { $('#timeline').innerHTML = showDetailHTML(sel, 'live'); return; }
+  const phone = isPhone(), card = state.lmode === 'card';
+  if ((phone || card) && state.lopen && sel) { $('#timeline').innerHTML = showDetailHTML(sel, 'live'); return; }   // 手机、卡片视图：详情是单独一页
   state.lopen = false;
   const chip = (attr, v, on, label) => `<button type="button" data-${attr}="${esc(v)}" aria-pressed="${on}">${esc(label)}</button>`;
   const search = state.shows.length ? `<div class="lv-search"><label class="sr-only" for="live-search">搜索演出</label>
     <input id="live-search" type="search" placeholder="搜索演出、演员、剧场、城市" value="${esc(state.lquery)}" autocomplete="off"></div>` : '';
-  const catChips = cats.length ? `<div class="chips" role="group" aria-label="分类">${chip('lcat', '', !state.lcats.length, '全部')}${cats.map(c => chip('lcat', c, state.lcats.includes(c), c)).join('')}</div>` : '';
   const tagChips = tags.length ? `<div class="chips lv-tags" role="group" aria-label="标签">${tags.map(t => chip('ltag', t, state.ltags.includes(t), '#' + t)).join('')}</div>` : '';
-  const listHTML = `<div class="d-list">${search}${catChips}${tagChips}<div class="lv-rows" id="live-rows">${liveRowsHTML(list, phone ? null : state.lsel)}</div></div>`;
-  $('#timeline').innerHTML = phone ? listHTML : `<div class="d-split">${listHTML}<div class="d-side">${sel ? showDetailHTML(sel, 'live') : ''}</div></div>`;
+  // 分类和“列表 / 卡片”在侧栏（手机在“视图”面板）
+  const listHTML = `<div class="d-list${card ? ' lv-cardwrap' : ''}">${search}${tagChips}<div class="${card ? 'lv-cards' : 'lv-rows'}" id="live-rows">${liveListHTML(list)}</div></div>`;
+  $('#timeline').innerHTML = phone || card ? listHTML : `<div class="d-split">${listHTML}<div class="d-side">${sel ? showDetailHTML(sel, 'live') : ''}</div></div>`;
 }
 function starsHTML(r) {
   return `<span class="stars" role="img" aria-label="${r ? `${r} 星` : '没有评分'}">${[1, 2, 3, 4, 5].map(k => `<i class="${r >= k ? 'on' : r >= k - 0.5 ? 'half' : ''}" aria-hidden="true">★</i>`).join('')}</span>`;
@@ -1651,7 +1748,8 @@ function showDetailHTML(s, ctx) {
     <div class="lv-names">${s[key].map(n => `<button type="button" data-lq="${esc(n)}" title="看所有和“${esc(n)}”有关的演出">${esc(n)}</button>`).join('')}</div></div>` : '';
   const songs = s.setlist.split('\n').map(l => l.trim()).filter(Boolean);
   return `<article class="d-detail lv-detail" aria-label="${esc(showName(s))}">
-    ${isPhone() ? `<button type="button" class="back-link" id="${ctx === 'days' ? 'ann-back' : 'show-back'}">← 返回</button>` : ''}
+    ${isPhone() || (ctx === 'live' && state.lmode === 'card') ? `<button type="button" class="back-link" id="${ctx === 'days' ? 'ann-back' : 'show-back'}">← 返回</button>` : ''}
+    ${s.poster ? `<div class="lv-hero${s.bg ? ' colored' : ''}"${colorStyle(s)}><img data-photo="${s.poster}" data-zoom="1" alt="${esc(showName(s))} 的海报"></div>` : ''}
     <div class="d-head">${s.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(s.emoji)}</span>` : ''}<h3>${esc(showName(s))}</h3>
       <button type="button" class="text-btn" data-showedit="${s.id}">编辑</button></div>
     ${s.tags.length ? `<p class="lv-tagline">${s.tags.map(t => `<button type="button" data-ltagjump="${esc(t)}">#${esc(t)}</button>`).join('')}</p>` : ''}
@@ -1773,7 +1871,8 @@ function openShowEditor(s, isNew) {
   const sel = new Set(s.entries.filter(id => state.entries.some(e => e.id === id)));
   const lists = {};
   Object.keys(SHOW_LISTS).forEach(k => { lists[k] = [...s[k]]; });
-  state.dEditing = { kind: 'show', s: { ...s, entries: [...sel] }, isNew, sel, lists, rating: s.rating, lkDay: showDay(s), lkDayTouched: false };
+  state.dEditing = { kind: 'show', s: { ...s, entries: [...sel] }, isNew, sel, lists, rating: s.rating, lkDay: showDay(s), lkDayTouched: false,
+    poster: s.poster, posterAdded: [], bg: s.bg, fg: s.fg, busy: '' };
   const f = (id, label, value, extra = '') => `<label class="dialog-label" for="${id}">${label}</label><input id="${id}" class="dialog-input" value="${esc(value ?? '')}" autocomplete="off" ${extra}>`;
   $('#editor').innerHTML = `<div class="dialog ann-form show-form" role="dialog" aria-modal="true" aria-label="${isNew ? '记一场演出' : '编辑演出'}">
     <div class="af-top">
@@ -1783,6 +1882,11 @@ function openShowEditor(s, isNew) {
       <input id="sf-name" class="af-title" value="${esc(s.name)}" placeholder="演出名" autocomplete="off">
     </div>
     <div class="af-picks" role="group" aria-label="常用图标">${SHOW_PICKS.map(e => `<button type="button" data-pick="${e}">${e}</button>`).join('')}</div>
+    <div class="sf-look">
+      <div><p class="dialog-label">海报</p><div class="sf-poster" id="sf-poster"></div>
+        <input type="file" id="sf-poster-file" accept="image/*" hidden></div>
+      <div><p class="dialog-label">卡片颜色</p><div class="sf-colors" id="sf-colors"></div></div>
+    </div>
     ${f('sf-work', '剧目 / 主题', s.work, 'list="sf-works"')}${dlHTML('sf-works', showPool('work'))}
     <label class="dialog-label" for="sf-date">日期和时间</label>
     <input type="datetime-local" id="sf-date" class="dialog-input" value="${esc(s.date)}">
@@ -1811,8 +1915,53 @@ function openShowEditor(s, isNew) {
       <button type="button" class="btn ghost" id="af-cancel">取消</button><button type="button" class="btn" id="sf-save" title="⌘↵">保存</button></div>
   </div>`;
   renderAnnLinks();
+  renderShowLook();
   $('#editor').hidden = false;
   $('#sf-name').focus();
+}
+// 编辑演出：海报 + 卡片颜色（预览就是卡片的样子）
+function renderShowLook() {
+  const ed = state.dEditing;
+  const look = { bg: ed.bg, fg: ed.fg };
+  $('#sf-poster').innerHTML = `<div class="sf-prev${ed.bg ? ' colored' : ''}"${colorStyle(look)}>
+      ${ed.poster ? `<img data-photo="${ed.poster}" data-zoom="1" alt="海报">` : `<span class="lc-emoji" aria-hidden="true">${esc($('#af-emoji') ? $('#af-emoji').value || SHOW_EMOJI : SHOW_EMOJI)}</span>`}</div>
+    <div class="sf-acts">${ed.busy ? `<span class="muted">${ed.busy}</span>` : `<button type="button" class="text-btn" id="sf-poster-pick">${ed.poster ? '换一张' : '＋ 选海报'}</button>
+      ${ed.poster ? '<button type="button" class="text-btn" id="sf-poster-rm">去掉海报</button>' : ''}`}</div>`;
+  $('#sf-colors').innerHTML = `<div class="sf-sample${ed.bg ? ' colored' : ''}" id="sf-sample"${colorStyle(look)}>${ed.bg ? '这场的颜色' : '跟随配色'}</div>
+    <label class="sf-color"><input type="color" id="sf-bg" value="${ed.bg || '#f4efe6'}"><span>背景</span></label>
+    <label class="sf-color"><input type="color" id="sf-fg" value="${ed.fg || (ed.bg ? autoFg(ed.bg) : '#262421')}"><span>文字</span></label>
+    <div class="sf-acts">${ed.poster ? '<button type="button" class="text-btn" id="sf-auto">从海报取色</button>' : ''}${ed.bg ? '<button type="button" class="text-btn" id="sf-color-clear">恢复默认</button>' : ''}</div>`;
+  hydrate($('#sf-poster'));
+}
+// 只更新颜色预览（拖取色器时不能重画，不然取色器会关掉）
+function paintShowLook() {
+  const ed = state.dEditing, fg = ed.fg || (ed.bg ? autoFg(ed.bg) : '');
+  ['#sf-sample', '.sf-prev'].forEach(q => { const el = $(q); if (!el) return;
+    el.classList.toggle('colored', !!ed.bg); el.style.setProperty('--c-bg', ed.bg); el.style.setProperty('--c-fg', fg); });
+  $('#sf-sample').textContent = ed.bg ? '这场的颜色' : '跟随配色';
+}
+async function pickPoster(file) {
+  const ed = state.dEditing;
+  ed.busy = '海报上传中……'; renderShowLook();
+  try {
+    const data = await compressImage(file, POSTER_MAX);
+    const id = uid();
+    await Store.putPhoto(id, data);
+    state.urls.set('p:' + id, { url: data, until: Date.now() + 3600 * 1000 });
+    ed.posterAdded.push(id);
+    ed.poster = id;
+    if (!ed.bg) { const c = await posterColors(data); if (c) { ed.bg = c.bg; ed.fg = ''; } }   // 还没设颜色：从海报取
+  } catch (err) {
+    toast(err.message && !/fetch|network/i.test(err.message) ? err.message : '海报没能上传，可能是网络断了', 5000);
+  }
+  ed.busy = '';
+  if (state.dEditing === ed) renderShowLook();
+}
+async function autoShowColors() {
+  const ed = state.dEditing;
+  const c = ed.poster && await posterColors(await fileURL('p', ed.poster));
+  if (!c) { toast('没能读出海报的颜色'); return; }
+  ed.bg = c.bg; ed.fg = ''; renderShowLook();
 }
 // 阵容、嘉宾等：一个个名字，回车或顿号、逗号分开；打字时提示以前填过的
 const TK_SPLIT = /[、,，;；\n]/;
@@ -1872,9 +2021,10 @@ function readShowForm() {
     city: txt('#sf-city'), venue: txt('#sf-venue'), seat: txt('#sf-seat'), category: txt('#sf-cat').replace(/^#/, ''),
     rating: ed.rating || null, price: num('#sf-price'), paid: num('#sf-paid'), other: num('#sf-other'),
     currency: txt('#sf-cur').toUpperCase() || 'CNY', channel: txt('#sf-channel'), duration: dur ? Math.round(dur) : null,
-    setlist: $('#sf-setlist').value.replace(/\s+$/, ''), note: txt('#sf-note'), status: $('#sf-status').value, entries: [...ed.sel] };
+    setlist: $('#sf-setlist').value.replace(/\s+$/, ''), note: txt('#sf-note'), status: $('#sf-status').value,
+    poster: ed.poster || null, bg: ed.bg || '', fg: ed.fg || '', entries: [...ed.sel] };
 }
-const SHOW_KEYS = ['emoji', 'name', 'work', 'date', 'city', 'venue', 'seat', 'category', 'rating', 'price', 'paid', 'other', 'currency', 'channel', 'duration', 'setlist', 'note', 'status', ...Object.keys(SHOW_LISTS)];
+const SHOW_KEYS = ['emoji', 'name', 'work', 'date', 'city', 'venue', 'seat', 'category', 'rating', 'price', 'paid', 'other', 'currency', 'channel', 'duration', 'setlist', 'note', 'status', 'poster', 'bg', 'fg', ...Object.keys(SHOW_LISTS)];
 function showDirty() {
   const ed = state.dEditing, now = readShowForm();
   const pick = o => JSON.stringify(SHOW_KEYS.map(k => o[k] ?? null));
@@ -1899,6 +2049,10 @@ async function saveShow() {
   }
   const i = state.shows.findIndex(x => x.id === s.id);
   if (i >= 0) state.shows[i] = s; else state.shows.push(s);
+  // 换掉或去掉的海报：删掉旧文件
+  const drop = [...ed.posterAdded, ed.s.poster].filter(p => p && p !== s.poster);
+  ed.posterAdded = [];
+  drop.forEach(p => { quietly(() => Store.delPhoto(p)); state.urls.delete('p:' + p); });
   closeAnnEditor();
   if (state.section === 'live') { state.lsel = s.id; if (!filteredShows().includes(s)) { state.lcats = []; state.ltags = []; state.lquery = ''; } }
   render();
@@ -1909,6 +2063,7 @@ async function deleteShow() {
   if (!await askConfirm(`删除“${showName(s)}”？删除后无法恢复。`, '删除')) return;
   try { await Store.del('shows', s.id); } catch (err) { toast('没能删除，可能是网络断了，请稍后再试。', 5000); return; }
   state.shows = state.shows.filter(x => x.id !== s.id);
+  if (s.poster) quietly(() => Store.delPhoto(s.poster));
   if (state.lsel === s.id) { state.lsel = null; state.lopen = false; }
   if (state.dsel === 'show:' + s.id) { state.dsel = null; state.dopen = false; }
   closeAnnEditor();
@@ -1969,8 +2124,8 @@ function renderMain() {
   $('#dbar').hidden = state.section !== 'days';
   $('#lbar').hidden = !live;
   $('#main').classList.toggle('wide', !journal);
-  if (live) return renderLive();
-  if (!journal) return renderDays();
+  if (live) { renderLive(); return hydrate($('#timeline')); }   // 海报
+  if (!journal) { renderDays(); return hydrate($('#timeline')); }
   if (state.page === 'stats') return renderStatsPage();
   if (reading) return renderReader();
   $('#banner-slot').innerHTML = '';
@@ -2639,7 +2794,7 @@ function showLightbox(src) {
 
 /* ---------- 备份 ---------- */
 async function exportData() {
-  const photoIds = [...new Set(state.entries.flatMap(e => e.photos))];
+  const photoIds = [...new Set([...state.entries.flatMap(e => e.photos), ...state.shows.map(s => s.poster).filter(Boolean)])];   // 日记照片 + 演出海报
   const audios = [...new Map(state.entries.flatMap(e => e.audios).map(a => [a.id, a])).values()];
   const photos = [], media = [];
   let failed = 0;
@@ -2777,8 +2932,8 @@ async function syncTags() {
 /* ---------- 手机：顶部按钮打开的面板 ----------
    面板里显示的就是侧栏里的同一块内容（搬过去，关掉时再搬回来），
    所以电脑和手机共用一套功能代码。 */
-const MPANELS = { views: ['sec-sections', 'sec-cal', 'sec-views'], nb: ['sec-nb'], tags: ['sec-tags'], search: ['sec-search'], backup: ['sec-backup'] };
-const SIDE_ORDER = ['sec-sections', 'sec-dviews', 'sec-dcal', 'sec-lviews', 'sec-cal', 'sec-search', 'sec-views', 'sec-nb', 'sec-tags', 'sec-stats', 'sec-backup'];
+const MPANELS = { views: ['sec-sections', 'sec-cal', 'sec-views'], nb: ['sec-nb'], tags: ['sec-tags'], search: ['sec-search'], backup: ['sec-backup'], lfilter: ['sec-lfilter'] };
+const SIDE_ORDER = ['sec-sections', 'sec-dviews', 'sec-dcal', 'sec-lviews', 'sec-lfilter', 'sec-cal', 'sec-search', 'sec-views', 'sec-nb', 'sec-tags', 'sec-stats', 'sec-backup'];
 function restoreSide() { const side = $('#side'); SIDE_ORDER.forEach(id => side.appendChild(document.getElementById(id))); }
 function openMPanel(name) {
   if (state.mpanel === name) { closeMPanel(); return; }
@@ -2826,6 +2981,10 @@ document.addEventListener('click', async ev => {
     // 现场：编辑演出
     if (t.id === 'sf-save') return saveShow();
     if (t.id === 'sf-del') return deleteShow();
+    if (t.id === 'sf-poster-pick') return $('#sf-poster-file').click();
+    if (t.id === 'sf-poster-rm') { state.dEditing.poster = null; renderShowLook(); return; }
+    if (t.id === 'sf-auto') return autoShowColors();
+    if (t.id === 'sf-color-clear') { Object.assign(state.dEditing, { bg: '', fg: '' }); renderShowLook(); return; }
     if (t.matches('[data-rate]')) {   // 点一颗星 = 几星；再点同一颗 = 少半颗
       const ed = state.dEditing, k = +t.dataset.rate;
       ed.rating = ed.rating === k ? k - 0.5 : k;
@@ -2846,7 +3005,11 @@ document.addEventListener('click', async ev => {
   if (t.matches('[data-lcat]')) {   // 分类可以多选，再点一次取消
     const c = t.dataset.lcat;
     state.lcats = !c ? [] : state.lcats.includes(c) ? state.lcats.filter(x => x !== c) : [...state.lcats, c];
-    state.lsel = null; renderMain(); return;
+    Object.assign(state, { section: 'live', lview: 'list', lsel: null, lopen: false }); render(); return;
+  }
+  if (t.matches('[data-lmode]')) {
+    state.lmode = t.dataset.lmode; writePref('liveMode', state.lmode);
+    Object.assign(state, { section: 'live', lview: 'list', lopen: false }); closeMPanel(); render(); scrollTop(); return;
   }
   if (t.matches('[data-ltag]')) {
     const g = t.dataset.ltag;
@@ -2855,7 +3018,7 @@ document.addEventListener('click', async ev => {
   }
   if (t.matches('[data-show]')) {
     state.lsel = t.dataset.show;
-    if (isPhone()) { state.lopen = true; renderMain(); scrollTop(); } else renderMain();
+    if (isPhone() || state.lmode === 'card') { state.lopen = true; renderMain(); scrollTop(); } else renderMain();
     return;
   }
   if (t.matches('[data-showedit]')) return openShowEditor(showById(t.dataset.showedit), false);
@@ -3071,6 +3234,11 @@ document.addEventListener('input', ev => {
   if (t.id === 'tag-search') { state.tagQuery = t.value; renderSide(); return; }
   if (t.id === 'af-title') { fitAnnTitle(); return; }
   if (t.id === 'live-search') { state.lquery = t.value; updateLiveRows(); return; }
+  if ((t.id === 'sf-bg' || t.id === 'sf-fg') && state.dEditing) {   // 卡片颜色：只改了背景时，文字色自动配
+    const ed = state.dEditing;
+    if (t.id === 'sf-bg') { ed.bg = t.value; if (!ed.fgSet) ed.fg = ''; } else { ed.fg = t.value; ed.fgSet = true; if (!ed.bg) ed.bg = $('#sf-bg').value; }
+    paintShowLook(); return;
+  }
   if (t.matches('[data-tk]') && state.dEditing) {   // 阵容等：打了顿号、逗号就分成一个个名字
     const k = t.dataset.tk;
     if (!ev.isComposing && TK_SPLIT.test(t.value)) {
@@ -3096,6 +3264,8 @@ document.addEventListener('change', async ev => {
     if (t.matches('[data-lkentry]')) { if (t.checked) ed.sel.add(t.dataset.lkentry); else ed.sel.delete(t.dataset.lkentry); return; }
     if (t.id === 'lk-day' && t.value) { ed.lkDay = t.value; ed.lkDayTouched = true; renderAnnLinks(); $('#lk-day').focus(); return; }
     if (ed.kind === 'show') {
+      if (t.id === 'sf-poster-file') { const f = t.files[0]; t.value = ''; if (f) pickPoster(f); return; }
+      if (t.id === 'sf-bg' || t.id === 'sf-fg') { renderShowLook(); return; }   // 选完颜色：按钮跟着更新
       if (t.id === 'sf-date' && t.value && !ed.lkDayTouched) { ed.lkDay = t.value.slice(0, 10); renderAnnLinks(); }
       if (t.id === 'sf-work') autofillShow(t.value.trim());
       return;

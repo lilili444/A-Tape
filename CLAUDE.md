@@ -13,7 +13,7 @@
 ## 项目是什么
 
 - 三个板块：**手记**（日记）、**时间轴**（纪念日 / 倒数日，v0.6 起，代码里叫 `section: 'days'`，页面 `dview`：list 时间轴 / today 今日 / life 人生 / cal 日历（v0.11.1 起侧栏里时间轴排在今日前面））。日历在电脑上是侧栏里的小日历（`renderDaysSideCal`），只有手机才是单独一页（`renderDCal`）。时间轴列表不显示 emoji，详情页显示（v0.8）。时间轴列表只放已经过去的日子，按日期分组。
-  **现场**（v0.12，`section: 'live'`，页面 `lview`：list 现场 / stats 统计）：演出记录，电脑上左边列表右边详情，手机顶部栏 ‹手记 / 现场 / 统计 / 设置。演出**自动出现在时间轴上**：`showItem()` 把演出变成时间轴条目（id 是 `show:演出id`，`allDays()` 里加进去，不存进 anniversaries）；演出的分类就是时间轴分类，另外有一个固定的“现场”分类 = 所有演出（`LIVE_GROUP`、`inDGroups()`）。编辑演出和编辑日子共用 `state.dEditing`（`kind: 'show'`）。
+  **现场**（v0.12，`section: 'live'`，页面 `lview`：list 现场 / stats 统计）：演出记录，有列表 / 卡片两种显示（`state.lmode`，v0.13）：列表在电脑上是左边列表右边详情，卡片是铺满的卡片、点开详情单独一页（`state.lopen`）。侧栏 `#sec-lfilter` 放“列表 / 卡片”和分类（手机在顶部“视图”面板）。手机顶部栏 ‹手记 / 现场 / 统计 / 视图 / 设置。演出**自动出现在时间轴上**：`showItem()` 把演出变成时间轴条目（id 是 `show:演出id`，`allDays()` 里加进去，不存进 anniversaries）；演出的分类就是时间轴分类，另外有一个固定的“现场”分类 = 所有演出（`LIVE_GROUP`、`inDGroups()`）。编辑演出和编辑日子共用 `state.dEditing`（`kind: 'show'`）。
   三个板块的数据放在一起，界面分开设计。
 - 纯静态网页，部署在 GitHub Pages：<https://lilili444.github.io/A-Tape/>（main 分支根目录，推送后 1～3 分钟生效）。
 - 后端是 Supabase 免费版（项目网址写在 `config.js` 里）。
@@ -35,7 +35,7 @@
 ## 数据
 
 - Supabase `records` 表：`(user_id, store, id, data jsonb, updated_at)`，主键 `(user_id, store, id)`。`store` 取值：`entries` / `tags` / `notebooks` / `meta` / `anniversaries`（时间轴上的日子）/ `shows`（现场的演出，v0.12）。**新增 store 要改 `schema.sql` 里的 `records_store_check`，并提醒 Lili 重新运行**，否则存不进去。RLS 只允许本人；`authenticated` 角色有表权限（新项目不会自动授权，已写进 schema.sql）。
-- 存储桶：`photos`（`用户ID/照片ID.jpg`，只收 JPEG，≤5MB）、`media`（录音，`用户ID/文件ID`，≤50MB）。
+- 存储桶：`photos`（日记照片和演出海报，`用户ID/照片ID.jpg`，只收 JPEG，≤5MB）、`media`（录音，`用户ID/文件ID`，≤50MB）。
 - 日记（entry）结构：
   ```js
   { id, date: 'YYYY-MM-DDTHH:MM', title, body, tags: [tagId], photos: [photoId],
@@ -64,9 +64,11 @@
     city, venue /* 剧场 */, seat, tags, cast /* 阵容 */, guests /* 嘉宾 */, brands /* 厂牌 */, friends /* 同行好友 */ /* 这五个都是文字数组，和手记的标签无关 */,
     rating /* 0.5–5，null 没评 */, price /* 票价 */, paid /* 实付 */, other /* 其它 */ /* 数字或 null */, currency /* 'CNY' 等 */,
     channel /* 渠道 */, duration /* 分钟，null 按 120 */, setlist /* 歌单，一行一首 */, note,
-    status /* '' 正常 | 'cancelled' 已取消 | 'missed' 未赴约 | 'postponed' 延期（v0.12.1）：没去成的不上时间轴、不算进统计 */, entries /* 关联的手记 id */, createdAt, updatedAt }
+    status /* '' 正常 | 'cancelled' 已取消 | 'missed' 未赴约 | 'postponed' 延期（v0.12.1）：没去成的不上时间轴、不算进统计 */,
+    poster /* 海报：photos 桶里的照片 id，null 没有（v0.13） */, bg, fg /* 卡片背景色 / 文字色 '#rrggbb'，'' = 跟随配色；fg 空时由 autoFg() 按背景配 */,
+    entries /* 关联的手记 id */, createdAt, updatedAt }
   ```
-  旧数据缺的字段由 `normalizeShow()` 补。不存海报 / 票根图片（Lili 决定，省空间）。
+  旧数据缺的字段由 `normalizeShow()` 补。海报（v0.13）压缩到长边 1200px，和日记照片放在同一个 `photos` 桶（所以备份不用改桶）；换掉、去掉、删除演出时删旧文件，没保存就关掉编辑时删掉刚上传的。“导出备份”和备份仓库的 `make-import.mjs` 都要把海报算进 `photos`。不存票根等其它图片。
   出生日期存在 meta：`{ key: 'life', birth, lifespan, remind?, remindSeen? }`，生日由它自动生成（`birthdayItem()`，不存数据库）。天数当天算 0。
 - 备份文件格式（导出 / 导入）：`{ app: 'paper-journal', version: 5, notebooks, tags, entries, photos: [{id, data}], media: [{id, mime, data}], anniversaries, meta, shows }`（v3 的旧备份没有 anniversaries / meta，v4 的没有 shows，照常能导入）。`app` 的值不要改，否则旧备份导不进去。
 - 照片一律压缩到长边 1600px、JPEG 质量 0.82（Lili 确认过的标准）。
@@ -77,10 +79,10 @@
 - `app.js` 最上面的 **`Store` 是唯一碰 Supabase 的地方**（`all / put / putMany / del / putPhoto / photoURL / delPhoto / photoData / putMedia / mediaURL / delMedia / mediaData`）。界面代码只调用 Store，不要在别处直接用 supabase 客户端（登录除外）。
 - 写入失败不能丢内容：保存失败时编辑页保持打开并提示，参考 `saveEditor()`。
 - 界面文字全部中文，按钮写清楚会发生什么。
-- 视觉只用 `:root` 里的变量（`--paper --sheet --ink --ink-soft --rule --accent --danger --faint --title`、阴影 `rgba(var(--shadow), 透明度)`、`--font-display --font-body`），不要硬写新颜色。
+- 视觉只用 `:root` 里的变量（`--paper --sheet --ink --ink-soft --rule --accent --danger --faint --title`、阴影 `rgba(var(--shadow), 透明度)`、`--font-display --font-body`），不要硬写新颜色。**例外**（v0.13，Lili 要的）：现场卡片和详情海报底色用每场演出自己的 `--c-bg / --c-fg`（`colorStyle()`），换配色主题也不变；没设颜色时回到主题变量。
 - **配色主题**（v0.10）：手帐 / 试卷 / 杂志 / 暗黑（内部名字 `paper / white / sepia / night`，是最早的叫法，改显示名不要改它们）。`style.css` 顶部 `:root[data-theme="…"]` 只换颜色变量；`app.js` 的 `THEMES` / `applyTheme()` 切换，存在 localStorage（`journal:theme`，每台设备各自记）；`index.html` 开头有一小段脚本在样式加载前先套上主题。加新颜色时每个主题都要给值，否则夜晚主题会看不清。
 - 电脑侧栏的“视图 / 日记本 / 标签 / 配色”可以点名字收起（`data-collapse`，存在 localStorage；“配色”默认收起，`data-collapse-default="shut"`）；手机面板里始终展开。
-- 手机版：顶部 6 个按钮（视图 / 日记本 / 标签 / 搜索 / 统计 / 设置；时间轴板块是 ‹手记 / 时间轴 / 今日 / 人生 / 日历 / 设置；现场板块是 ‹手记 / 现场 / 统计 / 设置），点开才展开面板；面板里显示的是侧栏的同一块 DOM（`openMPanel` 把它搬过去，关闭时 `restoreSide` 搬回来），所以电脑和手机共用一套功能代码。
+- 手机版：顶部 6 个按钮（视图 / 日记本 / 标签 / 搜索 / 统计 / 设置；时间轴板块是 ‹手记 / 时间轴 / 今日 / 人生 / 日历 / 设置；现场板块是 ‹手记 / 现场 / 统计 / 视图 / 设置），点开才展开面板；面板里显示的是侧栏的同一块 DOM（`openMPanel` 把它搬过去，关闭时 `restoreSide` 搬回来），所以电脑和手机共用一套功能代码。
 - 点日记先打开阅读页（`openReader`，显示在右栏主区，`state.reading` 记着是哪篇；“← 返回”回到列表原位置），点“编辑”才进编辑页（`openEditor(e, false, true)`，浮在上面的 `#editor` 层），完成后回到阅读页。
 - 标签（v0.11）：侧栏里有搜索框（`state.tagQuery`），分组可以点名字收起（`state.tgShut`，存在 localStorage `tagGroupsShut`）。点“编辑”打开单独的“编辑标签”窗口（`openTagEditor`，用 `#editor` 层，`state.editTags`），里面拖动排序；点标签弹出 `tagDialog`（改名 / 删除 / 换分组）。侧栏和窗口用同一个 `tagListHTML(editing)`，改完调 `renderSide()` 两边一起更新。
 - 拖动排序用通用的 `data-sort-kind / data-sort-id / data-sort-zone`，松手后在 `onSortDone()` 里保存；手机上长按才开始拖。
@@ -114,7 +116,7 @@
 - [x] 时间轴板块（v0.6 / v0.7）
 - [x] 时间轴：应用内提醒（v0.8）
 - [x] 现场板块（v0.12）
-- [ ] 现场：导入以前那个 app 的数据（Lili 会发导出文件）
+- [x] 现场：导入以前那个 app 的数据（27 场，2026-12-21；转换说明见开发记录 v0.12.1）
 - [ ] 时间轴：照片背景（参考第一款 app）、农历、提醒导出到苹果日历、搜索；导入旧倒数日 app 的数据（截图识别）
 - [x] 每周用 GitHub Actions 自动备份到私人仓库 `A-Tape-backup`（见上面“自动备份”）
 - [x] 项目名：一卷磁带（`<title>`、登录页 `<h1>`、备份文件名“一卷磁带备份-日期.json”）
