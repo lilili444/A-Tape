@@ -78,6 +78,8 @@
     ['🎭', '示例音乐剧（中文版）', '示例音乐剧', '音乐剧', 400, '19:30', '上海', '示例大剧院', { cast: ['演员乙'], tags: ['英文原版'], rating: 3.5, price: 380, paid: 380 }],
     ['🎶', '示例音乐节 · 跨年', '', '音乐节', 380, '20:00', '佛山', '示例公园', { brands: ['示例厂牌'], price: 399, paid: 399, friends: ['朋友A', '朋友B'] }],
     ['🎸', '以后的演出（示例）', '示例乐队', '乐队', -25, '20:00', '广州', '示例 Livehouse', { price: 300 }],
+    ['🎸', '取消了的演出（示例）', '示例乐队', '乐队', 160, '20:00', '广州', '示例 Livehouse', { price: 180, paid: 180, status: 'cancelled' }],
+    ['🎭', '没去成的演出（示例）', '示例音乐剧', '音乐剧', 300, '19:30', '上海', '示例大剧院', { price: 280, paid: 280, status: 'missed', note: '票转给朋友了' }],
   ].forEach(([emoji, name, work, category, offset, time, city, venue, opt], i) => {
     const id = 'mock-s' + i;
     db.shows.set(id, { id, emoji, name, work, category, date: at(offset, time), city, venue, createdAt: '2026-01-01T00:00:00Z', updatedAt: null, ...opt });

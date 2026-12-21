@@ -694,6 +694,10 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .lv-name { font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
 .lv-row:hover .lv-name, .lv-row[aria-current="true"] .lv-name { color: var(--accent); }
 .lv-row.future .lv-when { color: var(--accent); }
+/* 没去成的演出（v0.12.1）：淡一点，加小标签 */
+.lv-row.off .lv-name, .lv-row.off .lv-emoji { opacity: .5; }
+.lv-status { display: inline-block; border: 1px solid var(--rule); border-radius: 3px; padding: 0 6px; font-family: var(--font-body); font-size: 12px; line-height: 1.6; color: var(--ink-soft); white-space: nowrap; }
+.lv-off { margin: 12px 0 0; }
 /* 详情 */
 .lv-tagline { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .lv-tagline button, .lv-names button, .lv-link { border: 0; background: none; padding: 0; font-size: 14px; color: var(--accent); }
