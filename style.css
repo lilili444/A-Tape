@@ -642,7 +642,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .d-head { align-items: flex-start; }
 .d-head h3 { font-size: 20px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .d-head .ann-emoji { line-height: 1.25; }
-.d-head .text-btn { flex: none; }
+.d-head .btn { flex: none; }
 /* 关联手记 */
 .d-entries { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--rule); }
 .d-entry, .rd-ann { width: 100%; display: flex; flex-direction: column; gap: 1px; border: 0; background: none; padding: 8px 0; text-align: left; border-bottom: 1px dashed var(--rule); }
