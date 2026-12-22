@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
 <!-- 配色主题：在样式加载前先定好，打开时不会先闪一下默认颜色（选项和 app.js 里的 THEMES 对应） -->
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('journal:theme')) || 'paper'; } catch (e) {}</script>
-<link rel="stylesheet" href="style.css?v=0.13.1">
+<link rel="stylesheet" href="style.css?v=0.13.2">
 </head>
 <body>
 <div class="app">
@@ -161,10 +161,10 @@
 <div class="overlay lightbox" id="lightbox" hidden><img alt="照片大图"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="config.js?v=0.13.1"></script>
+<script src="config.js?v=0.13.2"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9"></script>
 <!-- 本地预览：网址后面加 ?mock 就用假数据，不连 Supabase（见 dev/mock.js） -->
 <script>if (/[?&]mock\b/.test(location.search)) document.write('<script src="dev/mock.js"><\/script>');</script>
-<script src="app.js?v=0.13.1"></script>
+<script src="app.js?v=0.13.2"></script>
 </body>
 </html>

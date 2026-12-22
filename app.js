@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.13.1';
+const APP_VERSION = '0.13.2';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -1758,10 +1758,11 @@ function showDetailHTML(s, ctx) {
   const people = key => s[key].length ? `<div class="lv-people"><p class="d-label">${SHOW_LISTS[key]}</p>
     <div class="lv-names">${s[key].map(n => `<button type="button" data-lq="${esc(n)}" title="看所有和“${esc(n)}”有关的演出">${esc(n)}</button>`).join('')}</div></div>` : '';
   const songs = s.setlist.split('\n').map(l => l.trim()).filter(Boolean);
-  return `<article class="d-detail lv-detail" aria-label="${esc(showName(s))}">
+  // 有海报：电脑上海报在左、内容在右；手机上海报在上（v0.13.2）。海报不加卡片底色
+  return `<article class="d-detail lv-detail${s.poster ? ' has-poster' : ''}" aria-label="${esc(showName(s))}">
     ${isPhone() || (ctx === 'live' && state.lmode === 'card') ? `<button type="button" class="back-link" id="${ctx === 'days' ? 'ann-back' : 'show-back'}">← 返回</button>` : ''}
-    ${s.poster ? `<div class="lv-hero${s.bg ? ' colored' : ''}"${colorStyle(s)}><img data-photo="${s.poster}" data-zoom="1" alt="${esc(showName(s))} 的海报"></div>` : ''}
-    <div class="d-head">${s.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(s.emoji)}</span>` : ''}<h3>${esc(showName(s))}</h3>
+    ${s.poster ? `<div class="lv-hero"><img data-photo="${s.poster}" data-zoom="1" alt="${esc(showName(s))} 的海报"></div>` : ''}
+    <div class="lv-main"><div class="d-head">${s.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(s.emoji)}</span>` : ''}<h3>${esc(showName(s))}</h3>
       <button type="button" class="text-btn" data-showedit="${s.id}">编辑</button></div>
     ${s.tags.length ? `<p class="lv-tagline">${s.tags.map(t => `<button type="button" data-ltagjump="${esc(t)}">#${esc(t)}</button>`).join('')}</p>` : ''}
     <dl class="lv-info">${rows.map(([l, v]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -1770,7 +1771,7 @@ function showDetailHTML(s, ctx) {
     ${s.note ? `<p class="d-note">${esc(s.note)}</p>` : ''}
     ${annEntriesHTML({ entries: s.entries })}
     ${ctx === 'days' ? `<p class="lv-jump"><button type="button" class="slot-write" data-goshow="${s.id}">在“现场”里看 →</button></p>` : ''}
-  </article>`;
+  </div></article>`;
 }
 function renderLive() {
   $('#banner-slot').innerHTML = '';

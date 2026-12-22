@@ -79,7 +79,7 @@
 - `app.js` 最上面的 **`Store` 是唯一碰 Supabase 的地方**（`all / put / putMany / del / putPhoto / photoURL / delPhoto / photoData / putMedia / mediaURL / delMedia / mediaData`）。界面代码只调用 Store，不要在别处直接用 supabase 客户端（登录除外）。
 - 写入失败不能丢内容：保存失败时编辑页保持打开并提示，参考 `saveEditor()`。
 - 界面文字全部中文，按钮写清楚会发生什么。
-- 视觉只用 `:root` 里的变量（`--paper --sheet --ink --ink-soft --rule --accent --danger --faint --title`、阴影 `rgba(var(--shadow), 透明度)`、`--font-display --font-body`），不要硬写新颜色。**例外**（v0.13，Lili 要的）：现场卡片和详情海报底色用每场演出自己的 `--c-bg / --c-bg2 / --c-fg`（上下渐变）（`colorStyle()`），换配色主题也不变；没设颜色时回到主题变量。
+- 视觉只用 `:root` 里的变量（`--paper --sheet --ink --ink-soft --rule --accent --danger --faint --title`、阴影 `rgba(var(--shadow), 透明度)`、`--font-display --font-body`），不要硬写新颜色。**例外**（v0.13，Lili 要的）：现场卡片用每场演出自己的 `--c-bg / --c-bg2 / --c-fg`（上下渐变）（`colorStyle()`），换配色主题也不变；没设颜色时回到主题变量。
 - **配色主题**（v0.10）：手帐 / 试卷 / 杂志 / 暗黑（内部名字 `paper / white / sepia / night`，是最早的叫法，改显示名不要改它们）。`style.css` 顶部 `:root[data-theme="…"]` 只换颜色变量；`app.js` 的 `THEMES` / `applyTheme()` 切换，存在 localStorage（`journal:theme`，每台设备各自记）；`index.html` 开头有一小段脚本在样式加载前先套上主题。加新颜色时每个主题都要给值，否则夜晚主题会看不清。
 - 电脑侧栏的“视图 / 日记本 / 标签 / 配色”可以点名字收起（`data-collapse`，存在 localStorage；“配色”默认收起，`data-collapse-default="shut"`）；手机面板里始终展开。
 - 手机版：顶部 6 个按钮（视图 / 日记本 / 标签 / 搜索 / 统计 / 设置；时间轴板块是 ‹手记 / 时间轴 / 今日 / 人生 / 日历 / 设置；现场板块是 ‹手记 / 现场 / 统计 / 视图 / 设置），点开才展开面板；面板里显示的是侧栏的同一块 DOM（`openMPanel` 把它搬过去，关闭时 `restoreSide` 搬回来），所以电脑和手机共用一套功能代码。
