@@ -698,7 +698,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .lv-cardwrap { max-width: none; }
 .lv-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; align-items: start; }
 .lv-cards .lv-year, .lv-cards .empty { grid-column: 1 / -1; margin-bottom: -4px; }
-.lv-card { --c-bg: var(--sheet); --c-bg2: var(--c-bg); --c-fg: var(--ink); display: grid; grid-template-columns: 34% minmax(0, 1fr); gap: 16px; align-items: stretch; width: 100%; padding: 14px; border: 1px solid var(--rule); border-radius: 14px; background: linear-gradient(180deg, var(--c-bg), var(--c-bg2)); color: var(--c-fg); text-align: left; box-shadow: 0 1px 3px rgba(var(--shadow), .08); }
+.lv-card { --c-bg: var(--sheet); --c-bg2: var(--c-bg); --c-fg: var(--ink); display: grid; grid-template-columns: 34% minmax(0, 1fr); gap: 16px; align-items: stretch; width: 100%; padding: 14px; border: 1px solid var(--rule); border-radius: 14px; background: linear-gradient(180deg, var(--c-bg), var(--c-bg2)) border-box; color: var(--c-fg); text-align: left; box-shadow: 0 1px 3px rgba(var(--shadow), .08); }
 .lv-card.colored { border-color: transparent; }
 .lv-card:hover { box-shadow: 0 4px 14px rgba(var(--shadow), .16); }
 .lv-card.off { opacity: .55; }
@@ -755,14 +755,14 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 /* 编辑演出：海报和卡片颜色 */
 .sf-look { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 28px; margin-bottom: 20px; }
 .sf-poster { display: flex; align-items: flex-end; gap: 12px; }
-.sf-prev { --c-bg: var(--paper); --c-bg2: var(--c-bg); --c-fg: var(--ink); display: grid; place-items: center; width: 96px; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: linear-gradient(180deg, var(--c-bg), var(--c-bg2)); border: 1px solid var(--rule); }
+.sf-prev { --c-bg: var(--paper); --c-bg2: var(--c-bg); --c-fg: var(--ink); display: grid; place-items: center; width: 96px; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: linear-gradient(180deg, var(--c-bg), var(--c-bg2)) border-box; border: 1px solid var(--rule); }
 .sf-prev.colored { border-color: transparent; }
 .sf-prev img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; }
 .sf-prev .lc-emoji { font-size: 34px; }
 .sf-acts { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .sf-acts .text-btn { padding: 0; }
 .sf-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
-.sf-sample { --c-bg: var(--paper); --c-bg2: var(--c-bg); --c-fg: var(--ink); width: 100%; padding: 14px 12px; border-radius: 8px; border: 1px solid var(--rule); background: linear-gradient(180deg, var(--c-bg), var(--c-bg2)); color: var(--c-fg); font-size: 14px; }
+.sf-sample { --c-bg: var(--paper); --c-bg2: var(--c-bg); --c-fg: var(--ink); width: 100%; padding: 14px 12px; border-radius: 8px; border: 1px solid var(--rule); background: linear-gradient(180deg, var(--c-bg), var(--c-bg2)) border-box; color: var(--c-fg); font-size: 14px; }
 .sf-sample.colored { border-color: transparent; }
 .sf-color { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-soft); }
 .sf-color input { width: 34px; height: 26px; padding: 0; border: 1px solid var(--rule); border-radius: 6px; background: none; cursor: pointer; }
