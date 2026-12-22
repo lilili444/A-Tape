@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.14.0';
+const APP_VERSION = '0.14.1';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -1581,6 +1581,7 @@ function posterColors(src) {
       c.width = n; c.height = n;
       const ctx = c.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, 0, 0, n, n);
+      try { ctx.getImageData(0, 0, 1, 1); } catch (err) { resolve(null); return; }   // 别的网站的图片读不了像素（跨域），这时返回 null
       const main = (y0, y1) => {
         const px = ctx.getImageData(0, y0, n, y1 - y0).data, bins = new Map();
         for (let i = 0; i < px.length; i += 4) {
@@ -1936,15 +1937,19 @@ function openShowEditor(s, isNew) {
 function renderShowLook() {
   const ed = state.dEditing;
   const look = { bg: ed.bg, bg2: ed.bg2, fg: ed.fg };
-  $('#sf-poster').innerHTML = `<div class="sf-prev${ed.bg ? ' colored' : ''}"${colorStyle(look)}>
-      ${ed.poster ? `<img data-photo="${ed.poster}" data-zoom="1" alt="海报">` : `<span class="lc-emoji" aria-hidden="true">${esc($('#af-emoji') ? $('#af-emoji').value || SHOW_EMOJI : SHOW_EMOJI)}</span>`}</div>
-    <div class="sf-acts">${ed.busy ? `<span class="muted">${ed.busy}</span>` : `<button type="button" class="text-btn" id="sf-poster-pick">${ed.poster ? '换一张' : '＋ 选海报'}</button>
-      ${ed.poster ? '<button type="button" class="text-btn" id="sf-poster-rm">去掉海报</button>' : ''}`}</div>`;
+  // 海报：右上角的“换”图标打开小菜单（换一张 / 去掉）；没有海报时点整块直接选图
+  const emo = esc($('#af-emoji') ? $('#af-emoji').value || SHOW_EMOJI : SHOW_EMOJI);
+  $('#sf-poster').innerHTML = `<div class="sf-pwrap">
+      ${ed.poster ? `<div class="sf-prev${ed.bg ? ' colored' : ''}"${colorStyle(look)}><img data-photo="${ed.poster}" data-zoom="1" alt="海报"></div>
+        <button type="button" class="sf-swap" id="sf-swap" aria-label="换海报" aria-expanded="${!!ed.menu}" title="换海报"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h13l-3.5-3.5M20 15H7l3.5 3.5"/></svg></button>
+        ${ed.menu ? `<div class="sf-menu" role="menu"><button type="button" role="menuitem" id="sf-poster-pick">换一张海报</button><button type="button" role="menuitem" class="danger" id="sf-poster-rm">去掉海报</button></div>` : ''}`
+      : `<button type="button" class="sf-prev sf-empty${ed.bg ? ' colored' : ''}" id="sf-poster-pick"${colorStyle(look)}><span class="lc-emoji" aria-hidden="true">${emo}</span><span class="sf-add">＋ 选海报</span></button>`}
+    </div>${ed.busy ? `<span class="muted">${ed.busy}</span>` : ''}`;
   $('#sf-colors').innerHTML = `<div class="sf-sample${ed.bg ? ' colored' : ''}" id="sf-sample"${colorStyle(look)}>${ed.bg ? '这场的颜色' : '跟随配色'}</div>
     <label class="sf-color"><input type="color" id="sf-bg" value="${ed.bg || '#f4efe6'}"><span>上</span></label>
     <label class="sf-color"><input type="color" id="sf-bg2" value="${showBg2(look) || '#e6dccb'}"><span>下</span></label>
     <label class="sf-color"><input type="color" id="sf-fg" value="${showFg(look) || '#262421'}"><span>文字</span></label>
-    <div class="sf-acts">${ed.poster ? '<button type="button" class="text-btn" id="sf-auto">从海报取色</button>' : ''}${ed.bg ? '<button type="button" class="text-btn" id="sf-color-clear">恢复默认</button>' : ''}</div>`;
+    ${ed.poster || ed.bg ? `<div class="sf-acts"><button type="button" class="text-btn" id="sf-color-default" title="${ed.poster ? '重新从海报取颜色' : '跟随配色主题'}">默认</button></div>` : ''}`;
   hydrate($('#sf-poster'));
 }
 // 只更新颜色预览（拖取色器时不能重画，不然取色器会关掉）
@@ -1973,8 +1978,11 @@ async function pickPoster(file) {
 }
 async function autoShowColors() {
   const ed = state.dEditing;
-  const c = ed.poster && await posterColors(await fileURL('p', ed.poster));
-  if (!c) { toast('没能读出海报的颜色'); return; }
+  // 海报的网址在 Supabase（别的网站），浏览器不让直接读像素，所以先把图片下载成 dataURL 再取色（v0.13.4 修）
+  let src = ed.poster && (state.urls.get('p:' + ed.poster) || {}).url;
+  if (ed.poster && !/^data:/.test(src || '')) { try { src = await Store.photoData(ed.poster); } catch (err) { src = ''; } }
+  const c = src && await posterColors(src);
+  if (!c) { toast('没能读出海报的颜色，可能是网络断了'); return; }
   Object.assign(ed, { bg: c.bg, bg2: c.bg2, fg: '' }); ed.fgSet = false; renderShowLook();
 }
 // 阵容、嘉宾等：一个个名字，回车或顿号、逗号分开；打字时提示以前填过的
@@ -3000,6 +3008,8 @@ const scrollTop = () => { $('#main').scrollTop = 0; window.scrollTo(0, 0); };
 
 document.addEventListener('click', async ev => {
   if (ev.target.closest('a[href]')) return; // 链接照常打开，不打开编辑页
+  // 点别处：收起编辑演出里“换海报”的小菜单
+  if (state.dEditing && state.dEditing.menu && !ev.target.closest('#sf-swap, .sf-menu')) { state.dEditing.menu = false; renderShowLook(); }
   const t = ev.target.closest('button, .entry, img[data-zoom], #mscrim, [data-lifeage]');
   if (!t) return;
   if (t.id === 'mscrim') return closeMPanel();
@@ -3015,10 +3025,14 @@ document.addEventListener('click', async ev => {
     // 现场：编辑演出
     if (t.id === 'sf-save') return saveShow();
     if (t.id === 'sf-del') return deleteShow();
-    if (t.id === 'sf-poster-pick') return $('#sf-poster-file').click();
-    if (t.id === 'sf-poster-rm') { state.dEditing.poster = null; renderShowLook(); return; }
-    if (t.id === 'sf-auto') return autoShowColors();
-    if (t.id === 'sf-color-clear') { Object.assign(state.dEditing, { bg: '', bg2: '', fg: '', fgSet: false }); renderShowLook(); return; }
+    if (t.id === 'sf-swap') { state.dEditing.menu = !state.dEditing.menu; renderShowLook(); return; }
+    if (t.id === 'sf-poster-pick') { state.dEditing.menu = false; renderShowLook(); return $('#sf-poster-file').click(); }
+    if (t.id === 'sf-poster-rm') { Object.assign(state.dEditing, { poster: null, menu: false }); renderShowLook(); return; }
+    // “默认”：有海报就从海报取色，没有就跟随配色主题
+    if (t.id === 'sf-color-default') {
+      if (state.dEditing.poster) return autoShowColors();
+      Object.assign(state.dEditing, { bg: '', bg2: '', fg: '', fgSet: false }); renderShowLook(); return;
+    }
     if (t.matches('[data-rate]')) {   // 点一颗星 = 几星；再点同一颗 = 少半颗
       const ed = state.dEditing, k = +t.dataset.rate;
       ed.rating = ed.rating === k ? k - 0.5 : k;
