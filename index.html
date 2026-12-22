@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
 <!-- 配色主题：在样式加载前先定好，打开时不会先闪一下默认颜色（选项和 app.js 里的 THEMES 对应） -->
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('journal:theme')) || 'paper'; } catch (e) {}</script>
-<link rel="stylesheet" href="style.css?v=0.13.2">
+<link rel="stylesheet" href="style.css?v=0.14.0">
 </head>
 <body>
 <div class="app">
@@ -97,7 +97,7 @@
     </section>
   </aside>
 
-  <!-- 手机顶部栏 -->
+  <!-- 手机顶部栏：只放当前板块自己的功能，换板块用底部的 .tabbar -->
   <header class="mbar" id="mbar">
     <button type="button" data-mpanel="views" aria-expanded="false">视图</button>
     <button type="button" data-mpanel="nb" aria-expanded="false">日记本</button>
@@ -108,7 +108,6 @@
   </header>
   <!-- 手机：时间轴板块的顶部栏 -->
   <header class="mbar dbar" id="dbar" hidden>
-    <button type="button" data-section="journal">‹ 手记</button>
     <button type="button" data-dview="list">时间轴</button>
     <button type="button" data-dview="today">今日</button>
     <button type="button" data-dview="life">人生</button>
@@ -117,7 +116,6 @@
   </header>
   <!-- 手机：现场板块的顶部栏 -->
   <header class="mbar lbar" id="lbar" hidden>
-    <button type="button" data-section="journal">‹ 手记</button>
     <button type="button" data-lview="list">现场</button>
     <button type="button" data-lview="stats">统计</button>
     <button type="button" data-mpanel="lfilter" aria-expanded="false">视图</button>
@@ -140,6 +138,13 @@
   </main>
 
   <button type="button" class="fab" id="fab" aria-label="写一篇日记">写</button>
+
+  <!-- 手机底部栏：切换三个板块，一直都在（写日记、编辑时被全屏的编辑页盖住） -->
+  <nav class="tabbar" id="tabbar" aria-label="切换板块">
+    <button type="button" data-section="journal" aria-current="true">手记</button>
+    <button type="button" data-section="days" aria-current="false">时间轴</button>
+    <button type="button" data-section="live" aria-current="false">现场</button>
+  </nav>
 </div>
 
 <div class="login" id="login" hidden>
@@ -161,10 +166,10 @@
 <div class="overlay lightbox" id="lightbox" hidden><img alt="照片大图"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="config.js?v=0.13.2"></script>
+<script src="config.js?v=0.14.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9"></script>
 <!-- 本地预览：网址后面加 ?mock 就用假数据，不连 Supabase（见 dev/mock.js） -->
 <script>if (/[?&]mock\b/.test(location.search)) document.write('<script src="dev/mock.js"><\/script>');</script>
-<script src="app.js?v=0.13.2"></script>
+<script src="app.js?v=0.14.0"></script>
 </body>
 </html>
