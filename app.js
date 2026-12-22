@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.14.3';
+const APP_VERSION = '0.15.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -233,7 +233,7 @@ const state = {
   ltags: [],                   // 只看这些标签（可以多选，要同时有）
   lquery: '',                  // 搜索
   lstatsYear: 'all',           // 统计看哪一年
-  lmode: readPref('liveMode', 'list') === 'card' ? 'card' : 'list',   // 现场列表：list 列表 / card 卡片（v0.13，每台设备各自记）
+  lmode: ['card', 'poster'].includes(readPref('liveMode', 'list')) ? readPref('liveMode', 'list') : 'list',   // 现场列表：list 列表 / card 卡片（v0.13）/ poster 海报（v0.15），每台设备各自记
 };
 const tagById = id => state.tags.find(t => t.id === id);
 const tagName = id => (tagById(id) || {}).name || '';
@@ -554,7 +554,7 @@ function renderSide() {
   document.querySelectorAll('#lbar [data-lview]').forEach(b => b.setAttribute('aria-current', String(state.lview === b.dataset.lview)));
   // 现场：列表 / 卡片 + 分类（分类可以多选）
   const inList = state.section === 'live' && state.lview === 'list';
-  $('#lmode-list').innerHTML = [['list', '列表'], ['card', '卡片']].map(([id, label]) =>
+  $('#lmode-list').innerHTML = [['list', '列表'], ['card', '卡片'], ['poster', '海报']].map(([id, label]) =>
     `<li><button type="button" data-lmode="${id}" aria-current="${inList && state.lmode === id}"><span>${label}</span></button></li>`).join('');
   const cats = countBy(state.shows, s => s.category);
   $('#lcat-list').innerHTML = cats.length ? [['', '全部', state.shows.length], ...cats.map(([c, n]) => [c, c, n])].map(([c, label, n]) =>
@@ -1556,6 +1556,8 @@ const DEFAULT_MINUTES = 120;
 const SHOW_STATUS = { cancelled: '已取消', missed: '未赴约', postponed: '延期' };
 const attended = s => !s.status;   // 正常（去了 / 还没到）的演出
 const statusTag = s => s.status ? `<span class="lv-status">${SHOW_STATUS[s.status]}</span>` : '';
+// 卡片 / 海报视图里没去成的演出：海报上盖一个章（v0.15，代替原来的整张变淡）
+const stampHTML = s => s.status ? `<span class="lc-stamp" aria-hidden="true">${SHOW_STATUS[s.status]}</span>` : '';
 
 /* ----- 海报和卡片颜色（v0.13） ----- */
 const HEX_RE = /^#[0-9a-f]{6}$/i;
@@ -1701,18 +1703,31 @@ function cardsHTML(list) {
     if (y !== year) { year = y; html += `<p class="lv-year">${y}</p>`; }
     const [, m, d] = k.split('-').map(Number);
     const row = (ic, text) => text ? `<span class="lc-row">${icon(ic)}<span>${text}</span></span>` : '';
-    html += `<button type="button" class="lv-card${s.bg ? ' colored' : ''}${s.status ? ' off' : ''}" data-show="${s.id}"${colorStyle(s)}>
-      <span class="lc-poster">${s.poster ? `<img data-photo="${s.poster}" alt="" loading="lazy">` : `<span class="lc-emoji" aria-hidden="true">${esc(s.emoji || SHOW_EMOJI)}</span>`}</span>
+    html += `<button type="button" class="lv-card${s.bg ? ' colored' : ''}" data-show="${s.id}"${colorStyle(s)}>
+      <span class="lc-poster">${s.poster ? `<img data-photo="${s.poster}" alt="" loading="lazy">` : `<span class="lc-emoji" aria-hidden="true">${esc(s.emoji || SHOW_EMOJI)}</span>`}${stampHTML(s)}</span>
       <span class="lc-body"><span class="lc-name">${esc(showName(s))}</span>
         ${row('date', `${y}年${m}月${d}日 ${wkOf(k)} ${s.date.slice(11, 16)}`)}
         ${row('place', esc([s.city, s.venue].filter(Boolean).join(' ｜ ')))}
         ${row('cast', esc(s.cast.join(', ')))}
-        <span class="lc-foot"><span class="lc-ago">${n === 0 ? '就是今天' : n > 0 ? `已过去 ${fmtN(n)} 天` : `还有 ${fmtN(-n)} 天`}</span>${s.rating ? starsHTML(s.rating) : ''}${statusTag(s)}</span>
+        <span class="lc-foot"><span class="lc-ago">${n === 0 ? '就是今天' : n > 0 ? `已过去 ${fmtN(n)} 天` : `还有 ${fmtN(-n)} 天`}</span>${s.rating ? starsHTML(s.rating) : ''}</span>
       </span></button>`;
   }
   return html;
 }
-const liveListHTML = list => state.lmode === 'card' ? cardsHTML(list) : liveRowsHTML(list, isPhone() ? null : state.lsel);
+// 海报视图（v0.15）：只放海报，按年份分组；没有海报的用这场的颜色做底，放 emoji 和名字
+function postersHTML(list) {
+  if (!list.length) return liveRowsHTML(list);
+  let html = '', year = '';
+  for (const s of list) {
+    const y = s.date.slice(0, 4);
+    if (y !== year) { year = y; html += `<p class="lv-year">${y}</p>`; }
+    const name = esc(showName(s)), label = `${name} · ${showWhen(s)}${s.status ? ' · ' + SHOW_STATUS[s.status] : ''}`;
+    html += `<button type="button" class="lv-pcard${s.poster ? '' : ' lp-none'}${s.bg ? ' colored' : ''}" data-show="${s.id}" title="${label}" aria-label="${label}"${colorStyle(s)}>
+      ${s.poster ? `<img data-photo="${s.poster}" alt="" loading="lazy">` : `<span class="lc-emoji" aria-hidden="true">${esc(s.emoji || SHOW_EMOJI)}</span><span class="lp-name">${name}</span>`}${stampHTML(s)}</button>`;
+  }
+  return html;
+}
+const liveListHTML = list => state.lmode === 'card' ? cardsHTML(list) : state.lmode === 'poster' ? postersHTML(list) : liveRowsHTML(list, isPhone() ? null : state.lsel);
 function setLiveTitle(list) {
   const parts = [...state.lcats, ...state.ltags.map(t => '#' + t)];
   setTitle(parts.length ? parts.join(' + ') : '现场', `${list.length} 场`);
@@ -1731,11 +1746,11 @@ function renderLList() {
   let sel = showById(state.lsel);
   if (!sel || !list.includes(sel)) { sel = list.find(s => showDay(s) <= todayKey()) || list[0] || null; state.lsel = sel ? sel.id : null; }   // 默认看最近看过的一场
   setLiveTitle(list);
-  const phone = isPhone(), card = state.lmode === 'card';
+  const phone = isPhone(), card = state.lmode !== 'list';   // 卡片、海报视图一样：铺满，详情单独一页
   if ((phone || card) && state.lopen && sel) { $('#timeline').innerHTML = showDetailHTML(sel, 'live'); return; }   // 手机、卡片视图：详情是单独一页
   state.lopen = false;
   // 搜索、“列表 / 卡片”、分类、标签都在侧栏（手机在“视图”面板）
-  const listHTML = `<div class="d-list${card ? ' lv-cardwrap' : ''}"><div class="${card ? 'lv-cards' : 'lv-rows'}" id="live-rows">${liveListHTML(list)}</div></div>`;
+  const listHTML = `<div class="d-list${card ? ' lv-cardwrap' : ''}"><div class="${{ card: 'lv-cards', poster: 'lv-posters' }[state.lmode] || 'lv-rows'}" id="live-rows">${liveListHTML(list)}</div></div>`;
   $('#timeline').innerHTML = phone || card ? listHTML : `<div class="d-split">${listHTML}<div class="d-side">${sel ? showDetailHTML(sel, 'live') : ''}</div></div>`;
 }
 function starsHTML(r) {
@@ -1762,7 +1777,7 @@ function showDetailHTML(s, ctx) {
   const songs = s.setlist.split('\n').map(l => l.trim()).filter(Boolean);
   // 有海报：电脑上海报在左、内容在右；手机上海报在上（v0.13.2）。海报不加卡片底色
   return `<article class="d-detail lv-detail${s.poster ? ' has-poster' : ''}" aria-label="${esc(showName(s))}">
-    ${isPhone() || (ctx === 'live' && state.lmode === 'card') ? `<button type="button" class="btn ghost back-link" id="${ctx === 'days' ? 'ann-back' : 'show-back'}">← 返回</button>` : ''}
+    ${isPhone() || (ctx === 'live' && state.lmode !== 'list') ? `<button type="button" class="btn ghost back-link" id="${ctx === 'days' ? 'ann-back' : 'show-back'}">← 返回</button>` : ''}
     ${s.poster ? `<div class="lv-hero"><img data-photo="${s.poster}" data-zoom="1" alt="${esc(showName(s))} 的海报"></div>` : ''}
     <div class="lv-main"><div class="d-head">${s.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(s.emoji)}</span>` : ''}<h3>${esc(showName(s))}</h3>
       <button type="button" class="btn" data-showedit="${s.id}">编辑</button></div>
@@ -3066,7 +3081,7 @@ document.addEventListener('click', async ev => {
   }
   if (t.matches('[data-show]')) {
     state.lsel = t.dataset.show;
-    if (isPhone() || state.lmode === 'card') { state.lopen = true; renderMain(); scrollTop(); } else renderMain();
+    if (isPhone() || state.lmode !== 'list') { state.lopen = true; renderMain(); scrollTop(); } else renderMain();
     return;
   }
   if (t.matches('[data-showedit]')) return openShowEditor(showById(t.dataset.showedit), false);
