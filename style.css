@@ -759,6 +759,18 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .sf-prev.colored { border-color: transparent; }
 .sf-prev img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; }
 .sf-prev .lc-emoji { font-size: 34px; }
+/* 换海报（v0.13.4）：海报右上角的小圆按钮 → 小菜单 */
+.sf-pwrap { position: relative; }
+.sf-empty { cursor: pointer; padding: 0; color: var(--ink-soft); gap: 4px; align-content: center; }
+.sf-empty:hover { border-color: var(--ink-soft); }
+.sf-add { font-size: 12px; }
+.sf-swap { position: absolute; top: -8px; right: -8px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 1px solid var(--rule); border-radius: 50%; background: var(--sheet); color: var(--ink); box-shadow: 0 1px 4px rgba(var(--shadow), .2); }
+.sf-swap:hover, .sf-swap[aria-expanded="true"] { border-color: var(--ink-soft); }
+.sf-swap svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sf-menu { position: absolute; top: 24px; left: calc(100% - 4px); z-index: 2; display: flex; flex-direction: column; min-width: 7.5em; padding: 4px 0; border: 1px solid var(--rule); border-radius: 8px; background: var(--sheet); box-shadow: 0 4px 16px rgba(var(--shadow), .18); }
+.sf-menu button { border: 0; background: none; padding: 8px 14px; text-align: left; font-size: 14px; color: var(--ink); white-space: nowrap; }
+.sf-menu button:hover { background: var(--paper); }
+.sf-menu .danger { color: var(--danger); }
 .sf-acts { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .sf-acts .text-btn { padding: 0; }
 .sf-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
