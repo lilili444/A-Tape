@@ -19,6 +19,7 @@
   --font-body: "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
   --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .14 0 0 0 0 .13 0 0 0 0 .11 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --mbar-h: 46px;
+  --tabbar-h: 54px;   /* 手机底部栏（手记 / 时间轴 / 现场）的高度 */
   color-scheme: light;
 }
 /* 配色主题：在侧栏“配色”里选，记在这台设备的浏览器里 */
@@ -61,7 +62,7 @@ button { cursor: pointer; }
   display: flex; flex-direction: column; gap: 24px;
   overflow-y: auto;
 }
-.mbar, .mpanel, .mscrim, .fab { display: none; }
+.mbar, .mpanel, .mscrim, .fab, .tabbar { display: none; }
 .mbar[hidden], .fab[hidden] { display: none !important; }
 .side.days-mode .sec:not(#sec-backup):not(#sec-dviews):not(#sec-dcal):not(#sec-theme) { display: none; }
 .side:not(.days-mode) #sec-dviews, .side:not(.days-mode) #sec-dcal { display: none; }
@@ -853,15 +854,25 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   .mscrim[hidden] { display: none; }
 
   .fab {
-    display: grid; place-items: center; position: fixed; right: 18px; bottom: calc(20px + env(safe-area-inset-bottom));
+    display: grid; place-items: center; position: fixed; right: 18px; bottom: calc(var(--tabbar-h) + 18px + env(safe-area-inset-bottom));
     z-index: 9; width: 52px; height: 52px; border-radius: 50%; border: 0;
     background: var(--ink); color: var(--sheet); font-size: 16px; letter-spacing: .04em;
     box-shadow: 0 8px 20px -8px rgba(var(--shadow), .6);
   }
   #new-btn { display: none; }
 
+  /* 底部栏：切换板块 */
+  .tabbar {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 12;
+    height: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
+    background: var(--paper) var(--noise); border-top: 1px solid var(--rule);
+  }
+  .tabbar button { border: 0; background: none; padding: 0; font-family: var(--font-display); font-size: 16px; letter-spacing: .08em; color: var(--ink-soft); }
+  .tabbar button[aria-current="true"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 2px 0 var(--ink); }
+
   .main { overflow: visible; }
-  .main-inner { padding: 18px 16px 100px; }
+  .main-inner { padding: 18px 16px calc(var(--tabbar-h) + 100px); }
   .topbar h2 { font-size: 28px; }
   .month { margin-top: 28px; }
   .entry { grid-template-columns: 46px 1fr; gap: 12px; padding: 18px 0; }
@@ -875,10 +886,10 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   .sheet { padding: 16px 18px 22px; height: 100vh; height: 100dvh; max-height: none; }
   .sheet-bar { top: -16px; margin: -16px -18px 0; padding: 16px 18px 12px; }
   .mpanel .nav.cloud button { padding: 4px 0; font-size: 15px; }
-  .toast { bottom: 84px; }
+  .toast { bottom: calc(var(--tabbar-h) + 82px); }
 
   /* 纪念日 */
-  .dbar { grid-template-columns: repeat(6, 1fr); }   /* ‹手记 今日 时间轴 人生 日历 设置 */
+  .dbar { grid-template-columns: repeat(5, 1fr); }   /* 时间轴 今日 人生 日历 设置 */
   .today, .life, .d-split, .ecal-wrap { grid-template-columns: 1fr; gap: 0; }
   .ec-side { padding-top: 18px; }
   .ts-cell > .big-num { font-size: 24px; }
@@ -908,7 +919,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   .life .tscale { margin-top: 18px; }
 
   /* 现场 */
-  .lbar { grid-template-columns: repeat(5, 1fr); }   /* ‹手记 现场 统计 视图 设置 */
+  .lbar { grid-template-columns: repeat(4, 1fr); }   /* 现场 统计 视图 设置 */
   .lv-cards { grid-template-columns: 1fr; gap: 12px; }
   .lv-card { gap: 12px; padding: 12px; grid-template-columns: 38% minmax(0, 1fr); }
   .lc-name { font-size: 15px; }
