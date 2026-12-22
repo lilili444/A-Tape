@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.13.2';
+const APP_VERSION = '0.14.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -209,6 +209,7 @@ const state = {
   tagQuery: '',                // 侧栏标签搜索
   tgShut: new Set(readPref('tagGroupsShut', [])),   // 侧栏里收起的标签分组
   mpanel: null,
+  shown: 'journal', scrolls: {},   // 手机：现在画面上是哪个板块、每个板块离开时翻到哪里（renderMain 里记）
   urls: new Map(),
   // 纪念日板块
   prefs: { key: 'prefs' },     // 跟着账号走的设置（存在 meta）：默认日记本、标签分组、时间轴分类顺序
@@ -2123,6 +2124,7 @@ async function saveEntryShows(ed) {
 }
 
 function renderMain() {
+  if (state.shown !== state.section) { state.scrolls[state.shown] = mainScroll(); state.shown = state.section; }   // 换板块：记下刚才翻到哪里
   const journal = state.section === 'journal', live = state.section === 'live';
   const reading = journal && state.page === 'journal' && !!state.reading;
   const newLabel = journal ? '写一篇' : live ? '记一场' : '记一个日子';
@@ -2204,7 +2206,7 @@ const setMainScroll = y => { $('#main').scrollTop = y; window.scrollTo(0, y); };
 function openReader(id) {
   if (!state.entries.some(x => x.id === id)) return;
   closeMPanel();
-  if (!state.reading) state.listScroll = mainScroll();
+  if (!state.reading) state.listScroll = state.readFrom ? state.scrolls.journal || 0 : mainScroll();   // 从别的板块打开的：用手记自己上次的位置
   state.reading = id;
   renderMain();
   setMainScroll(0);
@@ -2213,7 +2215,10 @@ function openReader(id) {
 function closeReader() {
   if (state.readFrom === 'days' || state.readFrom === 'live') {   // 从时间轴 / 现场详情打开的手记：回到原来的板块
     state.section = state.readFrom; state.readFrom = null; state.reading = null;
-    render(); return;
+    render();
+    state.scrolls.journal = state.listScroll;
+    if (isPhone()) setMainScroll(state.scrolls[state.section] || 0);
+    return;
   }
   const id = state.reading;
   state.reading = null;
@@ -2945,7 +2950,7 @@ async function syncTags() {
 /* ---------- 手机：顶部按钮打开的面板 ----------
    面板里显示的就是侧栏里的同一块内容（搬过去，关掉时再搬回来），
    所以电脑和手机共用一套功能代码。 */
-const MPANELS = { views: ['sec-sections', 'sec-cal', 'sec-views'], nb: ['sec-nb'], tags: ['sec-tags'], search: ['sec-search'], backup: ['sec-backup'], lfilter: ['sec-lsearch', 'sec-lmode', 'sec-lcats', 'sec-ltags'] };
+const MPANELS = { views: ['sec-cal', 'sec-views'], nb: ['sec-nb'], tags: ['sec-tags'], search: ['sec-search'], backup: ['sec-backup'], lfilter: ['sec-lsearch', 'sec-lmode', 'sec-lcats', 'sec-ltags'] };
 const SIDE_ORDER = ['sec-sections', 'sec-dviews', 'sec-dcal', 'sec-lviews', 'sec-lsearch', 'sec-lmode', 'sec-lcats', 'sec-ltags', 'sec-cal', 'sec-search', 'sec-views', 'sec-nb', 'sec-tags', 'sec-stats', 'sec-backup'];
 function restoreSide() { const side = $('#side'); SIDE_ORDER.forEach(id => side.appendChild(document.getElementById(id))); }
 function openMPanel(name) {
@@ -2975,6 +2980,22 @@ window.matchMedia('(min-width: 761px)').addEventListener('change', () => {
 /* ---------- 事件 ---------- */
 function goJournal() { state.page = 'journal'; state.section = 'journal'; state.reading = null; state.readFrom = null; }
 function shiftAnchor(days) { state.anchor = addDays(state.anchor, days); state.calMonth = state.anchor.slice(0, 7); render(); }
+// 手机底部栏：换板块时回到那个板块离开时的样子（页面、打开的详情、翻到的位置）；再点一次当前板块，回到它的首页顶部
+function switchSection(name) {
+  closeMPanel();
+  if (name === state.section) {
+    if (name === 'journal') goJournal();
+    else if (name === 'days') { state.dview = 'today'; state.dopen = false; state.lifeAge = null; }
+    else { state.lview = 'list'; state.lopen = false; }
+    render(); scrollTop(); return;
+  }
+  const detour = state.section === 'journal' && state.readFrom;   // 正在看从时间轴 / 现场点过来的手记：只是路过，手记回到原来的列表
+  if (detour) { state.reading = null; state.readFrom = null; }
+  state.section = name;
+  render();
+  if (detour) state.scrolls.journal = state.listScroll;
+  setMainScroll(state.scrolls[name] || 0);
+}
 const scrollTop = () => { $('#main').scrollTop = 0; window.scrollTo(0, 0); };
 
 document.addEventListener('click', async ev => {
@@ -3065,6 +3086,8 @@ document.addEventListener('click', async ev => {
   if (t.matches('[data-openentry]')) {   // 从时间轴打开关联的手记；“← 返回”回到时间轴
     const id = t.dataset.openentry;
     state.readFrom = state.section === 'live' ? 'live' : 'days';
+    if (state.reading) state.scrolls.journal = state.listScroll;      // 手记那边原来开着另一篇：之后回到列表的位置
+    else if (state.page === 'stats') state.scrolls.journal = 0;
     state.section = 'journal'; state.page = 'journal'; state.reading = null;
     renderSide(); openReader(id); return;
   }
@@ -3090,6 +3113,7 @@ document.addEventListener('click', async ev => {
   if (t.id === 'rd-edit') { const e = state.entries.find(x => x.id === state.reading); if (e) openEditor(e, false, true); return; }
 
   // 板块 / 页面 / 手机面板
+  if (t.matches('[data-section]') && isPhone()) return switchSection(t.dataset.section);
   if (t.matches('[data-section]')) { state.section = t.dataset.section; state.page = 'journal'; state.reading = null; state.readFrom = null; state.dopen = false; state.lopen = false; closeMPanel(); render(); scrollTop(); return; }
   if (t.matches('[data-mpanel]')) return openMPanel(t.dataset.mpanel);
   if (t.matches('[data-page]')) { state.page = t.dataset.page; state.reading = null; closeMPanel(); render(); scrollTop(); return; }

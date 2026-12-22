@@ -13,7 +13,7 @@
 ## 项目是什么
 
 - 三个板块：**手记**（日记）、**时间轴**（纪念日 / 倒数日，v0.6 起，代码里叫 `section: 'days'`，页面 `dview`：list 时间轴 / today 今日 / life 人生 / cal 日历（v0.11.1 起侧栏里时间轴排在今日前面））。日历在电脑上是侧栏里的小日历（`renderDaysSideCal`），只有手机才是单独一页（`renderDCal`）。时间轴列表不显示 emoji，详情页显示（v0.8）。时间轴列表只放已经过去的日子，按日期分组。
-  **现场**（v0.12，`section: 'live'`，页面 `lview`：list 现场 / stats 统计）：演出记录，有列表 / 卡片两种显示（`state.lmode`，v0.13）：列表在电脑上是左边列表右边详情，卡片是铺满的卡片、点开详情单独一页（`state.lopen`）。侧栏里现场自己的几块都有 `class="lsec"`：`#sec-lsearch` 搜索、`#sec-lmode` 视图（列表 / 卡片）、`#sec-lcats` 分类、`#sec-ltags` 标签（v0.13.1，后三块可以收起；手机在顶部“视图”面板）。手机顶部栏 ‹手记 / 现场 / 统计 / 视图 / 设置。演出**自动出现在时间轴上**：`showItem()` 把演出变成时间轴条目（id 是 `show:演出id`，`allDays()` 里加进去，不存进 anniversaries）；演出的分类就是时间轴分类，另外有一个固定的“现场”分类 = 所有演出（`LIVE_GROUP`、`inDGroups()`）。编辑演出和编辑日子共用 `state.dEditing`（`kind: 'show'`）。
+  **现场**（v0.12，`section: 'live'`，页面 `lview`：list 现场 / stats 统计）：演出记录，有列表 / 卡片两种显示（`state.lmode`，v0.13）：列表在电脑上是左边列表右边详情，卡片是铺满的卡片、点开详情单独一页（`state.lopen`）。侧栏里现场自己的几块都有 `class="lsec"`：`#sec-lsearch` 搜索、`#sec-lmode` 视图（列表 / 卡片）、`#sec-lcats` 分类、`#sec-ltags` 标签（v0.13.1，后三块可以收起；手机在顶部“视图”面板）。手机顶部栏 现场 / 统计 / 视图 / 设置。演出**自动出现在时间轴上**：`showItem()` 把演出变成时间轴条目（id 是 `show:演出id`，`allDays()` 里加进去，不存进 anniversaries）；演出的分类就是时间轴分类，另外有一个固定的“现场”分类 = 所有演出（`LIVE_GROUP`、`inDGroups()`）。编辑演出和编辑日子共用 `state.dEditing`（`kind: 'show'`）。
   三个板块的数据放在一起，界面分开设计。
 - 纯静态网页，部署在 GitHub Pages：<https://lilili444.github.io/A-Tape/>（main 分支根目录，推送后 1～3 分钟生效）。
 - 后端是 Supabase 免费版（项目网址写在 `config.js` 里）。
@@ -82,7 +82,8 @@
 - 视觉只用 `:root` 里的变量（`--paper --sheet --ink --ink-soft --rule --accent --danger --faint --title`、阴影 `rgba(var(--shadow), 透明度)`、`--font-display --font-body`），不要硬写新颜色。**例外**（v0.13，Lili 要的）：现场卡片用每场演出自己的 `--c-bg / --c-bg2 / --c-fg`（上下渐变）（`colorStyle()`），换配色主题也不变；没设颜色时回到主题变量。
 - **配色主题**（v0.10）：手帐 / 试卷 / 杂志 / 暗黑（内部名字 `paper / white / sepia / night`，是最早的叫法，改显示名不要改它们）。`style.css` 顶部 `:root[data-theme="…"]` 只换颜色变量；`app.js` 的 `THEMES` / `applyTheme()` 切换，存在 localStorage（`journal:theme`，每台设备各自记）；`index.html` 开头有一小段脚本在样式加载前先套上主题。加新颜色时每个主题都要给值，否则夜晚主题会看不清。
 - 电脑侧栏的“视图 / 日记本 / 标签 / 配色”可以点名字收起（`data-collapse`，存在 localStorage；“配色”默认收起，`data-collapse-default="shut"`）；手机面板里始终展开。
-- 手机版：顶部 6 个按钮（视图 / 日记本 / 标签 / 搜索 / 统计 / 设置；时间轴板块是 ‹手记 / 时间轴 / 今日 / 人生 / 日历 / 设置；现场板块是 ‹手记 / 现场 / 统计 / 视图 / 设置），点开才展开面板；面板里显示的是侧栏的同一块 DOM（`openMPanel` 把它搬过去，关闭时 `restoreSide` 搬回来），所以电脑和手机共用一套功能代码。
+- 手机版：顶部 6 个按钮（视图 / 日记本 / 标签 / 搜索 / 统计 / 设置；时间轴板块是 时间轴 / 今日 / 人生 / 日历 / 设置；现场板块是 现场 / 统计 / 视图 / 设置），点开才展开面板；面板里显示的是侧栏的同一块 DOM（`openMPanel` 把它搬过去，关闭时 `restoreSide` 搬回来），所以电脑和手机共用一套功能代码。
+- 手机换板块（v0.14）：底部固定栏 `#tabbar`（手记 / 时间轴 / 现场），点击走 `switchSection()`：换板块时不清掉页面和打开的详情，并回到上次翻到的位置（`state.scrolls`，在 `renderMain()` 发现板块变了时记下）；再点当前板块回到首页顶部。顶部栏只放当前板块自己的功能。电脑还是用侧栏的 `.sections`。
 - 点日记先打开阅读页（`openReader`，显示在右栏主区，`state.reading` 记着是哪篇；“← 返回”回到列表原位置），点“编辑”才进编辑页（`openEditor(e, false, true)`，浮在上面的 `#editor` 层），完成后回到阅读页。
 - 标签（v0.11）：侧栏里有搜索框（`state.tagQuery`），分组可以点名字收起（`state.tgShut`，存在 localStorage `tagGroupsShut`）。点“编辑”打开单独的“编辑标签”窗口（`openTagEditor`，用 `#editor` 层，`state.editTags`），里面拖动排序；点标签弹出 `tagDialog`（改名 / 删除 / 换分组）。侧栏和窗口用同一个 `tagListHTML(editing)`，改完调 `renderSide()` 两边一起更新。
 - 拖动排序用通用的 `data-sort-kind / data-sort-id / data-sort-zone`，松手后在 `onSortDone()` 里保存；手机上长按才开始拖。
