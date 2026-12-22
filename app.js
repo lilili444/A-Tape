@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.14.1';
+const APP_VERSION = '0.14.2';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -1018,7 +1018,7 @@ function annDetailHTML(a) {
     ${isPhone() ? '<button type="button" class="back-link" id="ann-back">← 返回</button>' : ''}
     ${gridHTML(a, i, today)}
     <div class="d-head">${a.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(a.emoji)}</span>` : ''}<h3>${esc(a.title)}</h3>
-      <button type="button" class="text-btn" id="ann-edit">${a.birthday ? '改出生日期' : '编辑'}</button></div>
+      <button type="button" class="btn" id="ann-edit">${a.birthday ? '改出生日期' : '编辑'}</button></div>
     ${tags.length ? `<p class="d-meta">${esc(tags.join(' · '))}</p>` : ''}
     <div class="d-big"><span class="pre">${i.days === 0 ? '' : i.mode === 'since' ? '已经' : '还有'}</span>${numHTML(i)}</div>
     <div class="d-lines">${lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>
@@ -1765,7 +1765,7 @@ function showDetailHTML(s, ctx) {
     ${isPhone() || (ctx === 'live' && state.lmode === 'card') ? `<button type="button" class="back-link" id="${ctx === 'days' ? 'ann-back' : 'show-back'}">← 返回</button>` : ''}
     ${s.poster ? `<div class="lv-hero"><img data-photo="${s.poster}" data-zoom="1" alt="${esc(showName(s))} 的海报"></div>` : ''}
     <div class="lv-main"><div class="d-head">${s.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(s.emoji)}</span>` : ''}<h3>${esc(showName(s))}</h3>
-      <button type="button" class="text-btn" data-showedit="${s.id}">编辑</button></div>
+      <button type="button" class="btn" data-showedit="${s.id}">编辑</button></div>
     ${s.tags.length ? `<p class="lv-tagline">${s.tags.map(t => `<button type="button" data-ltagjump="${esc(t)}">#${esc(t)}</button>`).join('')}</p>` : ''}
     <dl class="lv-info">${rows.map(([l, v]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl>
     ${Object.keys(SHOW_LISTS).filter(k => k !== 'tags').map(people).join('')}
@@ -2139,7 +2139,7 @@ function renderMain() {
   $('#new-btn').hidden = journal && reading;
   $('#new-btn').textContent = newLabel;
   $('#fab').hidden = journal ? reading : live ? state.lopen : state.dopen;
-  $('#fab').textContent = journal ? '写' : '＋';
+  $('#fab').textContent = '＋';
   $('#fab').setAttribute('aria-label', journal ? '写一篇日记' : newLabel);
   $('#rd-back').hidden = !reading;
   $('#rd-edit').hidden = !reading;
