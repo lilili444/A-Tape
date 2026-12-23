@@ -800,6 +800,11 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .tk { display: inline-flex; align-items: center; padding: 0 0 0 9px; border: 1px solid var(--rule); border-radius: 14px; font-size: 14px; line-height: 1.75; }
 .tk button { border: 0; background: none; color: var(--ink-soft); padding: 0 7px 0 5px; font-size: 14px; line-height: 1; }
 .tk button:hover { color: var(--danger); }
+.tk .tk-name { color: inherit; padding: 0; line-height: inherit; text-align: left; cursor: pointer; }
+.tk .tk-name:hover { color: var(--accent); }
+.tk-edit { border: 0; background: transparent; padding: 0; font-size: 16px; line-height: 1.5; max-width: 60vw; }   /* 16px：小于它苹果手机会放大页面 */
+.tk-edit:focus { outline: none; }
+.tk:has(.tk-edit) { border-color: var(--ink); }
 .tk-input { flex: 1 1 120px; min-width: 100px; border: 0; background: transparent; font-size: 16px; padding: 2px; }
 .tk-input:focus { outline: none; }
 .tk-input::placeholder { color: var(--faint); }

@@ -13,7 +13,7 @@
 ## 项目是什么
 
 - 三个板块：**手记**（日记）、**时间轴**（纪念日 / 倒数日，v0.6 起，代码里叫 `section: 'days'`，页面 `dview`：list 时间轴 / today 今日 / life 人生 / cal 日历（v0.11.1 起侧栏里时间轴排在今日前面））。日历在电脑上是侧栏里的小日历（`renderDaysSideCal`），只有手机才是单独一页（`renderDCal`）。时间轴列表不显示 emoji，详情页显示（v0.8）。时间轴列表只放已经过去的日子，按日期分组。
-  **现场**（v0.12，`section: 'live'`，页面 `lview`：list 现场 / stats 统计）：演出记录，有列表 / 卡片 / 海报三种显示（`state.lmode`：list / card（v0.13）/ poster（v0.15，`postersHTML`，只放海报，没海报的用这场的颜色加 emoji 和名字））：列表在电脑上是左边列表右边详情，卡片和海报是铺满的、点开详情单独一页（`state.lopen`）。没去成的演出在卡片和海报上盖章（`stampHTML`，v0.15，不再整张变淡）。侧栏里现场自己的几块都有 `class="lsec"`：`#sec-lsearch` 搜索、`#sec-lmode` 视图（列表 / 卡片 / 海报）、`#sec-lcats` 分类、`#sec-ltags` 标签（v0.13.1，后三块可以收起；手机在顶部“视图”面板）。手机顶部栏 现场 / 统计 / 视图 / 设置。演出**自动出现在时间轴上**：`showItem()` 把演出变成时间轴条目（id 是 `show:演出id`，`allDays()` 里加进去，不存进 anniversaries）；演出的分类就是时间轴分类，另外有一个固定的“现场”分类 = 所有演出（`LIVE_GROUP`、`inDGroups()`）。编辑演出和编辑日子共用 `state.dEditing`（`kind: 'show'`）。
+  **现场**（v0.12，`section: 'live'`，页面 `lview`：list 现场 / stats 统计）：演出记录，有列表 / 卡片 / 海报三种显示（`state.lmode`：list / card（v0.13）/ poster（v0.15，`postersHTML`，只放海报，没海报的用这场的颜色加 emoji 和名字））：列表在电脑上是左边列表右边详情，卡片和海报是铺满的、点开详情单独一页（`state.lopen`）。没去成的演出在卡片和海报上盖章（`stampHTML`，v0.15，不再整张变淡）。侧栏里现场自己的几块都有 `class="lsec"`：`#sec-lsearch` 搜索、`#sec-lmode` 视图（列表 / 卡片 / 海报）、`#sec-lcats` 分类、`#sec-ltags` 标签（v0.13.1，后三块可以收起；手机在顶部“视图”面板）。手机顶部栏 现场 / 统计 / 视图 / 设置。演出**自动出现在时间轴上**：`showItem()` 把演出变成时间轴条目（id 是 `show:演出id`，`allDays()` 里加进去，不存进 anniversaries）；在时间轴上所有演出都是“现场”一类（v0.16，`LIVE_GROUP`），演出的细分类只在现场板块用；自己记的日子用了和现场同名的分类时，显示和筛选也归“现场”（`dayGroupOf()`，不改数据）。编辑演出和编辑日子共用 `state.dEditing`（`kind: 'show'`）。
   三个板块的数据放在一起，界面分开设计。
 - 纯静态网页，部署在 GitHub Pages：<https://lilili444.github.io/A-Tape/>（main 分支根目录，推送后 1～3 分钟生效）。
 - 后端是 Supabase 免费版（项目网址写在 `config.js` 里）。
@@ -48,7 +48,7 @@
 - **标签以正文为准**（v0.5 起）：正文里的 `#标签` 在保存时由 `tagsInText()` 识别，再由 `ensureTags()` 换成 `tags: [tagId]`。不要再做单独的标签输入。`loadAll()` 里的 `syncTags()` 负责旧数据迁移和保持一致。改名、删除标签要同时改正文（`oneTagRE`）。
   `source: 'apple-journal'` 的 319 篇是从苹果手记导入的（2026-11-22），只有日期没有时间，所以同一天从 12:00 起每篇加一分钟。
 - 日记本：`{ id, name, order, createdAt }`；标签：`{ id, name, groupId?, order?, createdAt }`。
-- 设置 `meta` 里 `{ key: 'prefs', defaultNotebook, tagGroups: [{ id, name }], dayGroupOrder: [分类名] }`（`state.prefs`，用 `savePrefs()` 改）。
+- 设置 `meta` 里 `{ key: 'prefs', defaultNotebook, tagGroups: [{ id, name }], dayGroupOrder: [分类名], showCatOrder: [现场分类名], showTagOrder: [现场标签名] }`（`state.prefs`，用 `savePrefs()` 改）。
 - 时间轴上的日子（anniversary）：
   ```js
   { id, title /* 可以多行，单行处用 annName() 取第一行 */, date: 'YYYY-MM-DD', emoji, group /* 分类 */, repeat: 'none' | 'yearly',
@@ -85,7 +85,7 @@
 - 手机版：顶部 6 个按钮（视图 / 日记本 / 标签 / 搜索 / 统计 / 设置；时间轴板块是 时间轴 / 今日 / 人生 / 日历 / 设置；现场板块是 现场 / 统计 / 视图 / 设置），点开才展开面板；面板里显示的是侧栏的同一块 DOM（`openMPanel` 把它搬过去，关闭时 `restoreSide` 搬回来），所以电脑和手机共用一套功能代码。
 - 手机换板块（v0.14）：底部固定栏 `#tabbar`（手记 / 时间轴 / 现场），点击走 `switchSection()`：换板块时不清掉页面和打开的详情，并回到上次翻到的位置（`state.scrolls`，在 `renderMain()` 发现板块变了时记下）；再点当前板块回到首页顶部。顶部栏只放当前板块自己的功能。电脑还是用侧栏的 `.sections`。
 - 点日记先打开阅读页（`openReader`，显示在右栏主区，`state.reading` 记着是哪篇；“← 返回”回到列表原位置），点“编辑”才进编辑页（`openEditor(e, false, true)`，浮在上面的 `#editor` 层），完成后回到阅读页。
-- 标签（v0.11）：侧栏里有搜索框（`state.tagQuery`），分组可以点名字收起（`state.tgShut`，存在 localStorage `tagGroupsShut`）。点“编辑”打开单独的“编辑标签”窗口（`openTagEditor`，用 `#editor` 层，`state.editTags`），里面拖动排序；点标签弹出 `tagDialog`（改名 / 删除 / 换分组）。侧栏和窗口用同一个 `tagListHTML(editing)`，改完调 `renderSide()` 两边一起更新。
+- 标签（v0.11）：侧栏里有搜索框（`state.tagQuery`），分组可以点名字收起（`state.tgShut`，存在 localStorage `tagGroupsShut`）。点“编辑”打开单独的“编辑标签”窗口（`openTagEditor`，用 `#editor` 层，`state.editTags`），里面拖动排序；点标签弹出 `tagDialog`（改名 / 删除 / 换分组）。侧栏和窗口用同一个 `tagListHTML(editing)`，改完调 `renderSide()` 两边一起更新。现场的分类、标签（v0.16）也用这个窗口（`state.editTags` = `'tag'` / `'lcat'` / `'ltag'`，`LIVE_EDIT`、`liveEditHTML()`、`changeLiveItem()`）：它们只是演出里的文字，改名、删除、合并会改所有用到的演出。
 - 拖动排序用通用的 `data-sort-kind / data-sort-id / data-sort-zone`，松手后在 `onSortDone()` 里保存；手机上长按才开始拖。
 - **版本号和缓存**：版本号是 `v大.功能.修补`（规则见 `docs/开发记录.md`）。GitHub Pages 让浏览器缓存 10 分钟，所以**改了 `style.css`、`app.js` 或 `config.js`，就要升版本号：改 `app.js` 的 `APP_VERSION`，并把 `index.html` 里三处 `?v=` 改成同一个版本号**，否则会出现新页面配旧程序、页面全乱的情况（2026-11-22 发生过）。然后在开发记录里补一条这个版本改了什么。
 
