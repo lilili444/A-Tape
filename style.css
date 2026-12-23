@@ -702,8 +702,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .lv-card { --c-bg: var(--sheet); --c-bg2: var(--c-bg); --c-fg: var(--ink); display: grid; grid-template-columns: 34% minmax(0, 1fr); gap: 16px; align-items: stretch; width: 100%; padding: 14px; border: 1px solid var(--rule); border-radius: 14px; background: linear-gradient(180deg, var(--c-bg), var(--c-bg2)) border-box; color: var(--c-fg); text-align: left; box-shadow: 0 1px 3px rgba(var(--shadow), .08); }
 .lv-card.colored { border-color: transparent; }
 .lv-card:hover { box-shadow: 0 4px 14px rgba(var(--shadow), .16); }
-.lv-card.off { opacity: .55; }
-.lc-poster { display: grid; place-items: center; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--c-fg) 8%, transparent); }
+.lc-poster { position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--c-fg) 8%, transparent); }
 .lc-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .lc-emoji { font-size: 44px; line-height: 1; }
 /* 卡片和海报一样高：文字那一栏不撑高卡片（height 0 + min-height 100% = 跟着海报那一栏的高度） */
@@ -719,6 +718,19 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .lv-card .stars i.half { background: linear-gradient(90deg, var(--c-fg) 50%, color-mix(in srgb, var(--c-fg) 25%, transparent) 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .lc-ago { padding: 3px 12px; border-radius: 999px; background: color-mix(in srgb, var(--c-fg) 12%, transparent); font-size: 13px; }
 .lv-card .lv-status { color: inherit; border-color: color-mix(in srgb, var(--c-fg) 35%, transparent); }
+/* 没去成的演出：海报上盖章（v0.15）。印泥红用 --danger、底用 --sheet，每个配色主题都看得清 */
+.lc-stamp { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-14deg); padding: .2em .55em; border: 3px double var(--danger); border-radius: 6px; background: color-mix(in srgb, var(--sheet) 86%, transparent); color: var(--danger); font-family: var(--font-display); font-size: 19px; font-weight: 600; letter-spacing: .12em; line-height: 1.25; white-space: nowrap; box-shadow: 0 1px 6px rgba(var(--shadow), .22); pointer-events: none; }
+/* 海报视图（v0.15）：只放海报 */
+.lv-posters { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 16px; align-items: start; }
+.lv-posters .lv-year, .lv-posters .empty { grid-column: 1 / -1; margin-bottom: -6px; }
+.lv-pcard { --c-bg: var(--sheet); --c-bg2: var(--c-bg); --c-fg: var(--ink); position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--sheet); box-shadow: 0 2px 8px rgba(var(--shadow), .16); transition: transform .15s, box-shadow .15s; }
+.lv-pcard:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(var(--shadow), .24); }
+.lv-pcard img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.lv-pcard.lp-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; border: 1px solid var(--rule); background: linear-gradient(180deg, var(--c-bg), var(--c-bg2)) border-box; color: var(--c-fg); }
+.lv-pcard.lp-none.colored { border-color: transparent; }
+.lv-pcard .lp-name { font-size: 14px; font-weight: 600; line-height: 1.4; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.lv-pcard .lc-stamp { font-size: 16px; }
+.lv-pcard.lp-none .lc-stamp { top: auto; bottom: 10%; transform: translate(-50%, 0) rotate(-14deg); }   /* 没海报的方块：章盖在下面，不挡名字 */
 /* 详情页顶部的海报 */
 #timeline > .lv-detail { max-width: 720px; }   /* 卡片视图点开的详情：单独一页，不要太宽 */
 #timeline > .lv-detail.has-poster { max-width: 960px; }
@@ -926,6 +938,10 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   /* 现场 */
   .lbar { grid-template-columns: repeat(4, 1fr); }   /* 现场 统计 视图 设置 */
   .lv-cards { grid-template-columns: 1fr; gap: 12px; }
+  .lv-posters { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
+  .lv-pcard .lc-emoji { font-size: 34px; }
+  .lv-pcard .lp-name { font-size: 12px; }
+  .lv-pcard .lc-stamp, .lv-card .lc-stamp { font-size: 13px; border-width: 3px; letter-spacing: .06em; }
   .lv-card { gap: 12px; padding: 12px; grid-template-columns: 38% minmax(0, 1fr); }
   .lc-name { font-size: 15px; }
   .lc-row { font-size: 13px; gap: 6px; grid-template-columns: 15px minmax(0, 1fr); }
