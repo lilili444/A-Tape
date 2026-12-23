@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
 <!-- 配色主题：在样式加载前先定好，打开时不会先闪一下默认颜色（选项和 app.js 里的 THEMES 对应） -->
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('journal:theme')) || 'paper'; } catch (e) {}</script>
-<link rel="stylesheet" href="style.css?v=0.14.3">
+<link rel="stylesheet" href="style.css?v=0.15.0">
 </head>
 <body>
 <div class="app">
@@ -45,11 +45,11 @@
       <ul class="nav" id="lmode-list"></ul>
     </section>
     <section class="sec lsec" id="sec-lcats" aria-labelledby="lbl-lcats">
-      <p class="nav-label"><button type="button" class="sec-toggle" id="lbl-lcats" data-collapse="sec-lcats" aria-expanded="true">分类</button></p>
+      <p class="nav-label"><button type="button" class="sec-toggle" id="lbl-lcats" data-collapse="sec-lcats" aria-expanded="true">分类</button><span class="acts"><button type="button" data-liveedit="lcat" title="在新窗口里改名、删除、合并和排序">编辑</button></span></p>
       <ul class="nav" id="lcat-list"></ul>
     </section>
     <section class="sec lsec" id="sec-ltags" aria-labelledby="lbl-ltags">
-      <p class="nav-label"><button type="button" class="sec-toggle" id="lbl-ltags" data-collapse="sec-ltags" aria-expanded="true">标签</button></p>
+      <p class="nav-label"><button type="button" class="sec-toggle" id="lbl-ltags" data-collapse="sec-ltags" aria-expanded="true">标签</button><span class="acts"><button type="button" data-liveedit="ltag" title="在新窗口里改名、删除、合并和排序">编辑</button></span></p>
       <ul class="nav cloud" id="ltag-list"></ul>
     </section>
 
@@ -166,10 +166,10 @@
 <div class="overlay lightbox" id="lightbox" hidden><img alt="照片大图"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="config.js?v=0.14.3"></script>
+<script src="config.js?v=0.15.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9"></script>
 <!-- 本地预览：网址后面加 ?mock 就用假数据，不连 Supabase（见 dev/mock.js） -->
 <script>if (/[?&]mock\b/.test(location.search)) document.write('<script src="dev/mock.js"><\/script>');</script>
-<script src="app.js?v=0.14.3"></script>
+<script src="app.js?v=0.15.0"></script>
 </body>
 </html>

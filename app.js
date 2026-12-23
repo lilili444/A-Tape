@@ -84,7 +84,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.14.3';
+const APP_VERSION = '0.15.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -205,7 +205,8 @@ const state = {
   editing: null,
   reading: null,               // 正在阅读的日记 id
   collapsed: new Set(readPref('collapsed', [])),   // 电脑侧栏收起的部分；默认收起的（data-collapse-default="shut"，比如配色）记的是“展开了”
-  editTags: false, editNotebooks: false, addingNotebook: false,
+  editTags: false,             // 打开着的编辑窗口：'tag' 手记标签 / 'lcat' 现场分类 / 'ltag' 现场标签
+  editNotebooks: false, addingNotebook: false,
   tagQuery: '',                // 侧栏标签搜索
   tgShut: new Set(readPref('tagGroupsShut', [])),   // 侧栏里收起的标签分组
   mpanel: null,
@@ -341,6 +342,7 @@ document.addEventListener('click', ev => { if (drag.justDropped) { ev.stopPropag
 document.addEventListener('contextmenu', ev => { if (drag.el) ev.preventDefault(); });
 
 async function onSortDone(kind, zones) {
+  if (kind.startsWith('tk-')) { if (zones[''] && state.dEditing && state.dEditing.lists) state.dEditing.lists[kind.slice(3)] = zones['']; return; }   // 编辑演出里的名字：点“保存”才写入
   try {
     if (kind === 'nb') {
       const ids = zones[''] || [];
@@ -361,6 +363,8 @@ async function onSortDone(kind, zones) {
       await savePrefs({ tagGroups: ids.map(id => tagGroups().find(g => g.id === id)).filter(Boolean) });
     } else if (kind === 'dgroup') {
       await savePrefs({ dayGroupOrder: zones[''] || [] });
+    } else if (LIVE_EDIT[kind]) {
+      await savePrefs({ [LIVE_EDIT[kind].order]: zones[''] || [] });
     }
   } catch (err) { toast('没能保存新的顺序，可能是网络断了'); }
   render();
@@ -513,12 +517,15 @@ function tagListHTML(editing) {
   return html;
 }
 // “编辑标签”窗口：像写日记一样浮在上面，空间大一点
-function openTagEditor() {
+// kind：'tag' 手记的标签；'lcat' / 'ltag' 现场的分类 / 标签（没有分组）
+function openTagEditor(kind = 'tag') {
   closeMPanel();
-  state.editTags = true;
+  state.editTags = kind;
+  const live = LIVE_EDIT[kind];
   $('#editor').innerHTML = `<div class="sheet tag-sheet" role="dialog" aria-modal="true" aria-labelledby="te-h">
-    <div class="te-bar"><h3 id="te-h">编辑标签</h3><button type="button" class="btn" id="te-done" title="Esc">完成</button></div>
-    <p class="muted">点标签可以改名、删除或换分组；按住标签拖动可以排序，拖进别的分组；拖分组名前的 ⠿ 给分组排序。</p>
+    <div class="te-bar"><h3 id="te-h">编辑${live ? '现场的' + live.label : '标签'}</h3><button type="button" class="btn" id="te-done" title="Esc">完成</button></div>
+    <p class="muted">${live ? `点${live.label}可以改名、删除，改成已有的名字就是合并；按住拖动可以排序。`
+      : '点标签可以改名、删除或换分组；按住标签拖动可以排序，拖进别的分组；拖分组名前的 ⠿ 给分组排序。'}</p>
     <ul class="nav tag-groups editing" id="tag-edit-list"></ul>
   </div>`;
   $('#editor').hidden = false;
@@ -556,12 +563,12 @@ function renderSide() {
   const inList = state.section === 'live' && state.lview === 'list';
   $('#lmode-list').innerHTML = [['list', '列表'], ['card', '卡片']].map(([id, label]) =>
     `<li><button type="button" data-lmode="${id}" aria-current="${inList && state.lmode === id}"><span>${label}</span></button></li>`).join('');
-  const cats = countBy(state.shows, s => s.category);
+  const cats = liveCounts('lcat');
   $('#lcat-list').innerHTML = cats.length ? [['', '全部', state.shows.length], ...cats.map(([c, n]) => [c, c, n])].map(([c, label, n]) =>
     `<li><button type="button" data-lcat="${esc(c)}" aria-current="${inList && (c ? state.lcats.includes(c) : !state.lcats.length)}"><span>${esc(label)}</span><span class="n">${n}</span></button></li>`).join('') : '';
   $('#sec-lcats').hidden = !cats.length;
   // 标签：可以多选，要同时有（和手记的标签一样排成一片）
-  const ltags = countBy(state.shows, s => s.tags);
+  const ltags = liveCounts('ltag');
   $('#ltag-list').innerHTML = ltags.map(([g, n]) => { const on = inList && state.ltags.includes(g);
     return `<li><button type="button" data-ltag="${esc(g)}" aria-pressed="${on}" title="${on ? '再点一次取消' : '只看有这个标签的演出'}">${esc(g)}<span class="n">（${n}）</span></button></li>`; }).join('');
   $('#sec-ltags').hidden = !ltags.length;
@@ -602,7 +609,7 @@ function renderSide() {
   $('#tag-list').className = 'nav tag-groups';
   $('#tag-list').innerHTML = tagListHTML(false);
   $('#tag-search').hidden = !tags.length;
-  if (state.editTags && $('#tag-edit-list')) $('#tag-edit-list').innerHTML = tagListHTML(true);
+  if (state.editTags && $('#tag-edit-list')) $('#tag-edit-list').innerHTML = LIVE_EDIT[state.editTags] ? liveEditHTML(state.editTags) : tagListHTML(true);
   $('#toggle-tag-edit').hidden = !tags.length;
   $('#clear-tags').hidden = !state.tagSel.length;
 
@@ -883,11 +890,10 @@ const annById = id => allDays().find(a => a.id === id);
 // 名称可以有好几行；只能放一行的地方用第一行
 const annName = a => (a.title || '').split('\n').find(l => l.trim()) || '';
 // 分类：按拖出来的顺序，没排过的按名字排在后面。
-// 演出的分类（音乐剧、乐队……）直接就是时间轴的分类；另外有一个“现场”= 所有演出
+// 所有演出都算“现场”一类（v0.15），细分类（音乐剧、乐队……）只在现场板块里用
 function dayGroups() {
   const order = state.prefs.dayGroupOrder || [];
-  const shows = state.shows.filter(attended);
-  const all = [...new Set([...(shows.length ? [LIVE_GROUP] : []), ...state.days.map(a => a.group), ...shows.map(s => s.category)].filter(Boolean))];
+  const all = [...new Set([...(state.shows.some(attended) ? [LIVE_GROUP] : []), ...state.days.map(dayGroupOf)].filter(Boolean))];
   const idx = g => { const i = order.indexOf(g); return i < 0 ? Infinity : i; };
   return all.sort((a, b) => idx(a) - idx(b) || (b === LIVE_GROUP) - (a === LIVE_GROUP) || a.localeCompare(b, 'zh'));   // 没排过时“现场”在最前
 }
@@ -1012,7 +1018,7 @@ function annDetailHTML(a) {
     lines.push(fmtFull(a.date));
     if (i.days >= 31) lines.push(`也就是 ${spanText(today, a.date)}以后`);
   }
-  const tags = [a.group && '#' + a.group, a.countdown && '倒数日', a.memorial && '纪念日', a.life && '人生足迹', a.repeat === 'yearly' && '每年重复',
+  const tags = [a.group && '#' + dayGroupOf(a), a.countdown && '倒数日', a.memorial && '纪念日', a.life && '人生足迹', a.repeat === 'yearly' && '每年重复',
     a.remind != null && remindLabel(a.remind)].filter(Boolean);
   return `<article class="d-detail" aria-label="${esc(annName(a))}">
     ${isPhone() ? '<button type="button" class="btn ghost back-link" id="ann-back">← 返回</button>' : ''}
@@ -1330,7 +1336,7 @@ function openAnnEditor(a, isNew) {
   if (a.show) return openShowEditor(showById(a.show), false);
   closeMPanel();
   const sel = new Set((a.entries || []).filter(id => state.entries.some(e => e.id === id)));
-  state.dEditing = { kind: 'ann', a: { ...a, entries: [...sel] }, isNew, flagsTouched: !isNew, sel, lkDay: a.date, lkDayTouched: false };
+  state.dEditing = { kind: 'ann', a: { ...a, group: dayGroupOf(a), entries: [...sel] }, isNew, flagsTouched: !isNew, sel, lkDay: a.date, lkDayTouched: false };
   $('#editor').innerHTML = `<div class="dialog ann-form" role="dialog" aria-modal="true" aria-label="${isNew ? '记一个日子' : '编辑日子'}">
     <div class="af-top">
       <label class="sr-only" for="af-emoji">图标</label>
@@ -1342,7 +1348,7 @@ function openAnnEditor(a, isNew) {
     <label class="dialog-label" for="af-date">日期</label>
     <input type="date" id="af-date" class="dialog-input" value="${esc(a.date)}">
     <label class="dialog-label" for="af-group">分类</label>
-    <input id="af-group" class="dialog-input" list="af-groups" value="${esc(a.group)}" placeholder="比如：英国、攀岩、DDL" autocomplete="off">
+    <input id="af-group" class="dialog-input" list="af-groups" value="${esc(dayGroupOf(a))}" placeholder="比如：英国、攀岩、DDL" autocomplete="off">
     <datalist id="af-groups">${dayGroups().map(g => `<option value="${esc(g)}">`).join('')}</datalist>
     <label class="af-check"><input type="checkbox" id="af-repeat" ${a.repeat === 'yearly' ? 'checked' : ''}> 每年重复</label>
     <div class="af-flags" role="group" aria-label="标记">
@@ -1542,8 +1548,8 @@ async function saveLife() {
        bg2 渐变的第二个颜色（v0.13.1，'' = 由 bg 自动配一个） }
    没去成的演出（已取消 / 未赴约 / 延期）留在现场列表里，但不上时间轴、不算进统计。
    海报（v0.13）：和手记照片放在同一个 photos 桶，压缩到长边 1200px。不存票根等其它图片。
-   时间轴：每场演出自动出现在时间轴上（showItem()，不复制到 anniversaries）。演出的分类就是时间轴的分类，
-   另外时间轴多一个“现场”分类 = 所有演出。以后的演出出现在“今日 → 倒数日”。
+   时间轴：每场演出自动出现在时间轴上（showItem()，不复制到 anniversaries）。在时间轴上所有演出都是“现场”一类（v0.15），
+   演出自己的分类只在现场板块里用。以后的演出出现在“今日 → 倒数日”。
    两个页面：现场（电脑上左边列表、右边详情）/ 统计
    ============================================================ */
 const LVIEWS = [{ id: 'list', label: '现场' }, { id: 'stats', label: '统计' }];
@@ -1646,20 +1652,72 @@ const fmtMoney = n => (Math.round(n * 100) / 100).toLocaleString('zh-CN', { mini
 const sortedShows = () => [...state.shows].sort((x, y) => y.date.localeCompare(x.date) || (y.createdAt || '').localeCompare(x.createdAt || ''));
 const agoText = (k, today = todayKey()) => { const n = dayDiff(k, today); return n === 0 ? '今天' : n > 0 ? `${fmtN(n)} 天前` : `还有 ${fmtN(-n)} 天`; };
 
-// 演出在时间轴上的样子：分类 = 演出的分类；以后的演出算倒数日
+// 演出在时间轴上的样子：分类都是“现场”；以后的演出算倒数日
 function showItem(s) {
   const k = showDay(s);
-  return { id: 'show:' + s.id, show: s.id, title: showName(s), emoji: s.emoji, date: k, group: s.category, repeat: 'none',
+  return { id: 'show:' + s.id, show: s.id, title: showName(s), emoji: s.emoji, date: k, group: LIVE_GROUP, repeat: 'none',
     countdown: k > todayKey(), memorial: false, life: false, note: '', remind: null, remindSeen: '', entries: s.entries, createdAt: s.createdAt };
 }
-// 时间轴分类筛选：选了“现场”就显示所有演出
-const inDGroups = a => !state.dgroups.length || state.dgroups.includes(a.group) || (!!a.show && state.dgroups.includes(LIVE_GROUP));
+// 时间轴上算哪一类：自己记的日子如果用了和现场同名的细分类（比如“音乐剧”），也归到“现场”（只是显示，不改数据）
+const dayGroupOf = a => a.group && state.shows.some(s => s.category === a.group) ? LIVE_GROUP : a.group || '';
+const inDGroups = a => !state.dgroups.length || state.dgroups.includes(dayGroupOf(a));
 
 // 以前填过的值，按用得多少排：输入时提示，免得同一个名字写成两种
 function countBy(list, fn) {
   const m = new Map();
   for (const s of list) for (const v of new Set([].concat(fn(s)))) if (v) m.set(v, (m.get(v) || 0) + 1);
   return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh'));
+}
+/* ----- 现场的分类、标签：排序、改名、合并、删除（v0.15） -----
+   它们只是写在每场演出里的文字，顺序存在 prefs 里（名字的数组）；没排过的按场数排在后面 */
+const LIVE_EDIT = { lcat: { label: '分类', order: 'showCatOrder', sel: 'lcats' }, ltag: { label: '标签', order: 'showTagOrder', sel: 'ltags' } };
+const liveHas = (kind, s, name) => kind === 'lcat' ? s.category === name : s.tags.includes(name);
+function liveCounts(kind) {
+  const order = state.prefs[LIVE_EDIT[kind].order] || [];
+  const idx = g => { const i = order.indexOf(g); return i < 0 ? order.length : i; };
+  return countBy(state.shows, s => kind === 'lcat' ? s.category : s.tags).sort((a, b) => idx(a[0]) - idx(b[0]));
+}
+function liveEditHTML(kind) {
+  const { label } = LIVE_EDIT[kind], list = liveCounts(kind);
+  if (!list.length) return `<li><p class="muted">还没有${label}。编辑演出时填上，就会出现在这里。</p></li>`;
+  return `<li class="tg-block"><ul class="nav cloud" data-sort-zone="${kind}" data-zone-id="">${list.map(([g, n]) =>
+    `<li data-sort-kind="${kind}" data-sort-id="${esc(g)}"><button type="button" data-liveitem="${esc(g)}" title="点一下改名或删除；按住拖动排序">${esc(g)}<span class="n">（${n}）</span></button></li>`).join('')}</ul></li>`;
+}
+async function editLiveItem(kind, name) {
+  const { label } = LIVE_EDIT[kind], n = state.shows.filter(s => liveHas(kind, s, name)).length;
+  const r = await askText(`${label}“${name}”，用在 ${n} 场演出里。改名：`, name, '保存', `<button type="button" class="text-btn danger" id="tx-del">删除这个${label}</button>`);
+  if (!r) return;
+  if (r.del) {
+    if (await askConfirm(`删除${label}“${name}”？会从 ${n} 场演出里去掉，演出本身不会删除。`, '删除' + label)) await changeLiveItem(kind, name, '');
+    return;
+  }
+  let to = r.replace(/^#/, '').trim();
+  if (!to || to === name) return;
+  if (kind === 'ltag' && TK_SPLIT.test(to)) { toast('标签名里不能有逗号、顿号或分号'); return; }
+  const same = liveCounts(kind).map(e => e[0]).find(g => g !== name && g.toLowerCase() === to.toLowerCase());
+  if (same) {
+    if (!await askConfirm(`已经有${label}“${same}”了。要把“${name}”的 ${n} 场合并进去吗？合并后不能自动分开。`, '合并', false)) return;
+    to = same;
+  }
+  await changeLiveItem(kind, name, to);
+}
+// 把所有演出里的 name 换成 to（'' = 去掉）
+async function changeLiveItem(kind, name, to) {
+  const { label, order, sel } = LIVE_EDIT[kind];
+  const swap = list => [...new Set(list.map(g => g === name ? to : g).filter(Boolean))];
+  const touched = state.shows.filter(s => liveHas(kind, s, name)).map(s => kind === 'lcat' ? { ...s, category: to } : { ...s, tags: swap(s.tags) });
+  // 自己记的日子里用了同名分类、一直显示在“现场”的：记成“现场”，免得改名后又单独冒出来
+  const days = kind === 'lcat' ? state.days.filter(a => a.group === name).map(a => ({ ...a, group: LIVE_GROUP })) : [];
+  try {
+    if (days.length) await Store.putMany('anniversaries', days);
+    await Store.putMany('shows', touched);
+    if ((state.prefs[order] || []).includes(name)) await savePrefs({ [order]: swap(state.prefs[order]) });
+  } catch (err) { toast(`没能全部改好，可能是网络断了，请再试一次`, 5000); try { await loadAll(); } catch (e) { /* 还是连不上：保持原样 */ } render(); return; }
+  days.forEach(a => { state.days[state.days.findIndex(x => x.id === a.id)] = a; });
+  touched.forEach(s => { state.shows[state.shows.findIndex(x => x.id === s.id)] = s; });
+  state[sel] = swap(state[sel]);
+  render();
+  toast(to ? `${label}已改成“${to}”` : `已删除${label}“${name}”`);
 }
 const showPool = key => countBy(state.shows, s => s[key]).map(e => e[0]);
 
@@ -1911,7 +1969,7 @@ function openShowEditor(s, isNew) {
     <div class="sf-cols"><div>${f('sf-cat', '分类', s.category, 'list="sf-cats" placeholder="比如：音乐剧、乐队"')}</div><div>${f('sf-seat', '座位号', s.seat)}</div></div>
     ${dlHTML('sf-cats', showPool('category'))}
     ${Object.keys(SHOW_LISTS).map(k => `<div class="tk-wrap"><label class="dialog-label" for="tk-in-${k}">${SHOW_LISTS[k]}</label>
-      <div class="tk-box" id="tk-${k}">${tokensHTML(k)}</div><div class="tk-sug" id="tks-${k}" role="group" aria-label="以前填过的" hidden></div></div>`).join('')}
+      <div class="tk-box" id="tk-${k}" data-sort-zone="tk-${k}" data-zone-id="">${tokensHTML(k)}</div><div class="tk-sug" id="tks-${k}" role="group" aria-label="以前填过的" hidden></div></div>`).join('')}
     <p class="dialog-label">我的评分</p>
     <div class="sf-stars" id="sf-stars">${ratePickerHTML(s.rating)}</div>
     <div class="sf-cols sf-money">
@@ -1987,9 +2045,38 @@ async function autoShowColors() {
 }
 // 阵容、嘉宾等：一个个名字，回车或顿号、逗号分开；打字时提示以前填过的
 const TK_SPLIT = /[、,，;；\n]/;
+// 点名字改字，按住拖动排序（手机长按）
+const tokenHTML = (k, v) => `<span class="tk" data-sort-kind="tk-${k}" data-sort-id="${esc(v)}"><button type="button" class="tk-name" data-tkedit="${k}" title="点一下改字；按住拖动排序">${esc(v)}</button><button type="button" data-tkrm="${k}" aria-label="去掉 ${esc(v)}">×</button></span>`;
+const tokenIndex = el => [...el.parentElement.querySelectorAll(':scope > .tk')].indexOf(el);
+const tokenWidth = v => [...v].reduce((n, c) => n + (c.charCodeAt(0) > 255 ? 2 : 1), 0) + 2 + 'ch';
+function editToken(btn) {
+  finishTokenEdit();
+  const tk = btn.closest('.tk'), k = btn.dataset.tkedit, i = tokenIndex(tk), old = state.dEditing.lists[k][i];
+  const input = document.createElement('input');
+  Object.assign(input, { className: 'tk-edit', value: old, autocomplete: 'off', enterKeyHint: 'done' });
+  input.setAttribute('aria-label', '改“' + old + '”');
+  input.style.width = tokenWidth(old);
+  state.dEditing.tkEdit = { k, tk, input, old };
+  btn.replaceWith(input);
+  input.focus(); input.select();
+}
+// 只换这一个名字，不重画整排：否则点“×”“保存”时按钮会被换掉，点了没反应
+function finishTokenEdit(keep = true) {
+  const ed = state.dEditing, te = ed && ed.tkEdit;
+  if (!te) return;
+  ed.tkEdit = null;                       // 先清掉：移走输入框时会再触发一次 focusout
+  const { k, tk, input, old } = te, list = ed.lists[k], i = tokenIndex(tk);
+  const names = keep ? input.value.split(TK_SPLIT).map(v => v.trim().replace(/^#/, '')).filter(Boolean) : [old];
+  const fresh = names.filter((v, n) => names.findIndex(x => x.toLowerCase() === v.toLowerCase()) === n
+    && !list.some((x, j) => j !== i && x.toLowerCase() === v.toLowerCase()));
+  if (names.length && !fresh.length) { toast('已经有这个名字了'); fresh.push(old); }
+  list.splice(i, 1, ...fresh);
+  tk.insertAdjacentHTML('beforebegin', fresh.map(v => tokenHTML(k, v)).join(''));
+  tk.remove();
+}
 function tokensHTML(k) {
   const vals = state.dEditing.lists[k];
-  return vals.map((v, i) => `<span class="tk">${esc(v)}<button type="button" data-tkrm="${k}" data-i="${i}" aria-label="去掉 ${esc(v)}">×</button></span>`).join('')
+  return vals.map(v => tokenHTML(k, v)).join('')
     + `<input id="tk-in-${k}" class="tk-input" data-tk="${k}" autocomplete="off" enterkeyhint="done"${vals.length ? '' : ' placeholder="回车或顿号分开"'}>`;
 }
 function renderTokens(k, focus) {
@@ -2026,6 +2113,7 @@ function autofillShow(work) {
   if (prev.category && !$('#sf-cat').value.trim()) $('#sf-cat').value = prev.category;
 }
 function readShowForm() {
+  finishTokenEdit();   // 正在改的名字也算上
   const ed = state.dEditing;
   const lists = {};
   Object.keys(SHOW_LISTS).forEach(k => {
@@ -3042,9 +3130,10 @@ document.addEventListener('click', async ev => {
     if (t.matches('[data-tkrm]')) {
       const k = t.dataset.tkrm, inp = $('#tk-in-' + k);
       if (inp && inp.value.trim()) addTokens(k, inp.value);   // 先收下正在打的字，免得丢
-      state.dEditing.lists[k].splice(+t.dataset.i, 1);
+      state.dEditing.lists[k].splice(tokenIndex(t.closest('.tk')), 1);
       renderTokens(k, true); return;
     }
+    if (t.matches('[data-tkedit]')) return editToken(t);
     if (t.matches('[data-tkadd]')) { const k = t.dataset.tkadd; addTokens(k, t.dataset.v); renderTokens(k, true); return; }
     return;
   }
@@ -3175,6 +3264,8 @@ document.addEventListener('click', async ev => {
   if (t.id === 'toggle-nb-edit') { state.editNotebooks = !state.editNotebooks; state.addingNotebook = false; renderSide(); return; }
   if (t.matches('[data-delnb]')) return deleteNotebook(t.dataset.delnb);
   if (t.id === 'toggle-tag-edit') return openTagEditor();
+  if (t.matches('[data-liveedit]')) return openTagEditor(t.dataset.liveedit);
+  if (t.matches('[data-liveitem]')) return editLiveItem(state.editTags, t.dataset.liveitem);
   if (t.id === 'te-done') return closeTagEditor();
   if (t.matches('[data-tgtoggle]')) {
     const id = t.dataset.tgtoggle;
@@ -3299,6 +3390,7 @@ document.addEventListener('input', ev => {
     if (!ed.fgSet) ed.fg = '';
     paintShowLook(); return;
   }
+  if (t.matches('.tk-edit')) { t.style.width = tokenWidth(t.value); return; }
   if (t.matches('[data-tk]') && state.dEditing) {   // 阵容等：打了顿号、逗号就分成一个个名字
     const k = t.dataset.tk;
     if (!ev.isComposing && TK_SPLIT.test(t.value)) {
@@ -3363,6 +3455,7 @@ document.addEventListener('keyup', ev => { if (ev.target.id === 'ed-body' && /^A
 document.addEventListener('pointerup', ev => { if (ev.target.id === 'ed-body') setTimeout(renderTagSuggest, 0); });
 document.addEventListener('focusout', ev => {
   if (ev.target.id === 'ed-body') setTimeout(renderTagSuggest, 200);
+  if (ev.target.matches('.tk-edit')) finishTokenEdit();
   if (ev.target.id === 'new-nb') setTimeout(() => finishAddingNotebook(true), 0);
   if (ev.target.dataset && ev.target.dataset.tk) { const box = $('#tks-' + ev.target.dataset.tk); setTimeout(() => { if (box) box.hidden = true; }, 150); }
 });
@@ -3382,6 +3475,10 @@ document.addEventListener('keydown', ev => {
 
   if (state.dEditing) {
     const k = state.dEditing.kind, tk = ev.target.dataset && ev.target.dataset.tk;
+    if (ev.target.matches('.tk-edit') && !mod && (ev.key === 'Escape' || ev.key === 'Enter')) {   // 改名字：回车改好，Esc 不改
+      if (!ev.isComposing) { ev.preventDefault(); finishTokenEdit(ev.key === 'Enter'); }
+      return;
+    }
     if (ev.key === 'Escape') { ev.preventDefault(); cancelAnnEditor(); }
     else if (mod && ev.key === 'Enter') { ev.preventDefault(); if (k === 'life') saveLife(); else if (k === 'show') saveShow(); else saveAnn(); }
     else if (tk && ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); if (ev.target.value.trim()) { addTokens(tk, ev.target.value); renderTokens(tk, true); } }
