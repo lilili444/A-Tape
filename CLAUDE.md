@@ -13,7 +13,7 @@
 ## 项目是什么
 
 - 三个板块：**手记**（日记）、**时间轴**（纪念日 / 倒数日，v0.6 起，代码里叫 `section: 'days'`，页面 `dview`：list 时间轴 / today 今日 / life 人生 / cal 日历（v0.11.1 起侧栏里时间轴排在今日前面））。日历在电脑上是侧栏里的小日历（`renderDaysSideCal`），只有手机才是单独一页（`renderDCal`）。时间轴列表不显示 emoji，详情页显示（v0.8）。时间轴列表只放已经过去的日子，按日期分组。
-  **现场**（v0.12，`section: 'live'`，页面 `lview`：list 现场 / stats 统计）：演出记录，有列表 / 卡片两种显示（`state.lmode`，v0.13）：列表在电脑上是左边列表右边详情，卡片是铺满的卡片、点开详情单独一页（`state.lopen`）。侧栏里现场自己的几块都有 `class="lsec"`：`#sec-lsearch` 搜索、`#sec-lmode` 视图（列表 / 卡片）、`#sec-lcats` 分类、`#sec-ltags` 标签（v0.13.1，后三块可以收起；手机在顶部“视图”面板）。手机顶部栏 现场 / 统计 / 视图 / 设置。演出**自动出现在时间轴上**：`showItem()` 把演出变成时间轴条目（id 是 `show:演出id`，`allDays()` 里加进去，不存进 anniversaries）；演出的分类就是时间轴分类，另外有一个固定的“现场”分类 = 所有演出（`LIVE_GROUP`、`inDGroups()`）。编辑演出和编辑日子共用 `state.dEditing`（`kind: 'show'`）。
+  **现场**（v0.12，`section: 'live'`，页面 `lview`：list 现场 / stats 统计）：演出记录，有列表 / 卡片 / 海报三种显示（`state.lmode`：list / card（v0.13）/ poster（v0.15，`postersHTML`，只放海报，没海报的用这场的颜色加 emoji 和名字））：列表在电脑上是左边列表右边详情，卡片和海报是铺满的、点开详情单独一页（`state.lopen`）。没去成的演出在卡片和海报上盖章（`stampHTML`，v0.15，不再整张变淡）。侧栏里现场自己的几块都有 `class="lsec"`：`#sec-lsearch` 搜索、`#sec-lmode` 视图（列表 / 卡片 / 海报）、`#sec-lcats` 分类、`#sec-ltags` 标签（v0.13.1，后三块可以收起；手机在顶部“视图”面板）。手机顶部栏 现场 / 统计 / 视图 / 设置。演出**自动出现在时间轴上**：`showItem()` 把演出变成时间轴条目（id 是 `show:演出id`，`allDays()` 里加进去，不存进 anniversaries）；演出的分类就是时间轴分类，另外有一个固定的“现场”分类 = 所有演出（`LIVE_GROUP`、`inDGroups()`）。编辑演出和编辑日子共用 `state.dEditing`（`kind: 'show'`）。
   三个板块的数据放在一起，界面分开设计。
 - 纯静态网页，部署在 GitHub Pages：<https://lilili444.github.io/A-Tape/>（main 分支根目录，推送后 1～3 分钟生效）。
 - 后端是 Supabase 免费版（项目网址写在 `config.js` 里）。
