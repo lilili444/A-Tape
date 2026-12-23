@@ -94,6 +94,7 @@
     } },
     setUser() {},
     all: async s => [...db[s].values()],
+    get: async (s, k) => db[s].get(k) || null,
     put: async (s, o) => { db[s].set(key(s, o), o); },
     putMany: async (s, l) => { l.forEach(o => db[s].set(key(s, o), o)); },
     del: async (s, k) => { db[s].delete(k); },

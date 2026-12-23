@@ -26,6 +26,7 @@
 | `favicon-32.png` / `icon-180.png` | 网站图标（浏览器标签页 / 苹果主屏幕），`index.html` 里用相对路径引用 |
 | `style.css` | 全部视觉。颜色和字体用 `:root` 里的变量，手机样式在底部 `@media (max-width: 760px)` 里 |
 | `app.js` | 全部功能，没有构建步骤、没有框架，直接是浏览器 JS |
+| `sw.js` | 断网也能打开网站（v0.17）：只缓存网页本身，永远先用网上的，断网或太慢才用缓存；新版本整套下载好才换上。平时不用改它；`index.html` 里新加的本地文件会自动存 |
 | `config.js` | Supabase 网址 + Publishable key（可以公开） |
 | `supabase/schema.sql` | 建表、RLS、存储桶。可以重复运行；改了它要提醒 Lili 去 SQL Editor 再运行一次 |
 | `dev/mock.js` | 本地预览用的假数据（见下文），不会碰真实数据 |
@@ -76,7 +77,8 @@
 
 ## 代码规则
 
-- `app.js` 最上面的 **`Store` 是唯一碰 Supabase 的地方**（`all / put / putMany / del / putPhoto / photoURL / delPhoto / photoData / putMedia / mediaURL / delMedia / mediaData`）。界面代码只调用 Store，不要在别处直接用 supabase 客户端（登录除外）。
+- `app.js` 最上面的 **`Store` 是唯一碰 Supabase 的地方**（`all / get / put / putMany / del / putPhoto / photoURL / delPhoto / photoData / putMedia / mediaURL / delMedia / mediaData`）。界面代码只调用 Store，不要在别处直接用 supabase 客户端（登录除外）。
+- **草稿箱**（v0.17，只有手记）：`Drafts` 是唯一碰本机 IndexedDB（库名 `a-tape`：`drafts` / `files`）的地方。草稿不上云端、不进备份。`state` 有 `auto`（边写边存）/ `draft`（自己存的，手动发布）/ `queued`（点过“完成”，联网自动发）/ `conflict`（云端也改过）。“完成”= 先存本机再 `publishDraft()`，**只有云端确认存好才删草稿**；发布前用 `Store.get` 对比云端的 `updatedAt`，不一样就问（`resolveConflict`），不直接覆盖。云端数据没读完（`state.loaded` 为假）时不能发布。给编辑页的 `state.editing` 加新内容时，要同时加进 `makeDraft()` 和 `openEditor()` 的恢复列表。断网打开网站显示 `#offline` 页面（`goOffline`），只能写草稿。
 - 写入失败不能丢内容：保存失败时编辑页保持打开并提示，参考 `saveEditor()`。
 - 界面文字全部中文，按钮写清楚会发生什么。
 - 视觉只用 `:root` 里的变量（`--paper --sheet --ink --ink-soft --rule --accent --danger --faint --title`、阴影 `rgba(var(--shadow), 透明度)`、`--font-display --font-body`），不要硬写新颜色。**例外**（v0.13，Lili 要的）：现场卡片用每场演出自己的 `--c-bg / --c-bg2 / --c-fg`（上下渐变）（`colorStyle()`），换配色主题也不变；没设颜色时回到主题变量。
