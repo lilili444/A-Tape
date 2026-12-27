@@ -17,6 +17,8 @@
   --shadow: 35, 34, 31;  /* 阴影和遮罩的颜色（RGB 三个数） */
   --font-display: "EB Garamond", "Songti SC", "Noto Serif SC", Georgia, serif;
   --font-body: "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+  --font-plain: -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;   /* 时间轴和现场 */
+  --note-display: var(--font-display); --note-body: var(--font-body);   /* 手记的字体：在时间轴、现场里显示手记时用 */
   --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .14 0 0 0 0 .13 0 0 0 0 .11 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --mbar-h: 46px;
   --tabbar-h: 54px;   /* 手机底部栏（手记 / 时间轴 / 现场）的高度 */
@@ -48,6 +50,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 button, input, textarea, select { font: inherit; color: inherit; }
+/* 时间轴和现场整块换成 --font-plain；里面出现的手记（正文、写手记的编辑页）还是宋体 */
+body.plain { --font-display: var(--font-plain); --font-body: var(--font-plain); }
+body.plain .main, body.plain .ann-form { font-weight: 300; }
+body.plain :is(.topbar h2, .tl-year, .d-detail h3) { font-weight: 300; }
+body.plain :is(.d-note-full, .sheet:not(.tag-sheet)) { --font-display: var(--note-display); --font-body: var(--note-body); font-family: var(--font-body); font-weight: 400; }
 button { cursor: pointer; }
 :focus-visible { outline: 1.5px solid var(--accent); outline-offset: 3px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -656,7 +663,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .tl-day { position: relative; }
 .tl-day + .tl-day { padding-top: 36px; }
 .tl-day + .tl-day::before { content: ""; position: absolute; left: 8px; top: 7px; width: 1px; height: 22px; background: var(--ink-soft); }
-.tl-date { display: block; border: 0; background: none; padding: 2px 0; font-family: var(--font-display); font-size: 17px; letter-spacing: .04em; color: var(--ink-soft); font-variant-numeric: lining-nums tabular-nums; }
+.tl-date { display: block; border: 0; background: none; padding: 2px 0; font: inherit; font-size: 16px; color: var(--ink-soft); font-variant-numeric: lining-nums tabular-nums; }
 .tl-date:hover { color: var(--ink); }
 .tl-ev { display: block; width: 100%; border: 0; background: none; padding: 3px 0; text-align: left; font: inherit; font-size: 17px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--c, var(--ink)); }
 .tl-ev i { font-style: normal; color: var(--ink-soft); }
@@ -674,7 +681,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .cat-row button { border: 0; background: none; padding: 7px 1px; font: inherit; font-size: 15px; line-height: 1.4; color: var(--c, var(--ink-soft)); }
 .cat-row button[aria-pressed="true"] { font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 .cat-row.legend { margin-top: 12px; flex-direction: row; }
-.nav.cloud.cat-edit button { color: var(--c, var(--ink));  }
+.nav.cloud.cat-edit button { color: var(--c, var(--ink)); }
 .dc-color { display: block; width: 64px; height: 36px; margin: 0 0 18px; padding: 2px; border: 1px solid var(--rule); background: none; }
 #af-cats { margin: -8px 0 14px; }
 /* 记一句 */
@@ -685,8 +692,6 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 #say-text:focus { outline: none; border-bottom-color: var(--ink); }
 .say form .btn { flex: none; }
 .say-more { padding-top: 6px; }
-.say-tags { display: flex; flex-wrap: wrap; gap: 0 14px; min-height: 36px; align-items: center; }
-.say-tags button { border: 0; background: none; padding: 6px 0; font-size: 14px; color: var(--accent); }
 .af-write { margin: 0 0 18px; }
 .say-foot { display: flex; align-items: center; gap: 18px; }
 .say-foot input { border: 0; background: none; padding: 6px 0; font-size: 16px; color: var(--ink-soft); margin-right: auto; }

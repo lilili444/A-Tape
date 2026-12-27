@@ -87,7 +87,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.19.0';
+const APP_VERSION = '0.20.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -503,7 +503,7 @@ function renderCalendar() {
   $('#mini-cal').innerHTML = `<div class="cal-head"><button type="button" data-cal="-1" aria-label="上个月">‹</button><span>${y} · ${MONTH_CN[m - 1]}</span><button type="button" data-cal="1" aria-label="下个月">›</button></div><div class="cal-grid">${cells}</div><button type="button" class="link-btn cal-emoji-toggle" id="cal-emoji">${state.calEmoji ? '隐藏' : '显示'} emoji</button>`;
 }
 
-const annTagIds = a => tagsInText(a.title).map(n => (tagByName(n) || {}).id).filter(Boolean);
+const annTagIds = a => annTags(a).map(t => t.id);
 // 标签列表：editing = false 是侧栏（可以搜索、分组可以收起），true 是“编辑标签”窗口（可以拖动、点了改名）
 function tagListHTML(editing) {
   const days = !editing && state.section === 'days', sel = days ? state.dtags : state.tagSel;   // 手记和时间轴共用一套标签，各数各的、各选各的
@@ -893,7 +893,7 @@ const firstGrapheme = s => {
    remind：提前几天提醒（null = 不提醒）；remindSeen：已经看过哪一次的提醒（那一次的日期）；
    entries：关联的手记 id。 */
 function normalizeAnn(raw) {
-  const a = { emoji: '', group: '', repeat: 'none', countMode: 'next', life: false, note: '', remind: null, remindSeen: '', entries: [], ...raw };
+  const a = { emoji: '', group: '', repeat: 'none', countMode: 'next', life: false, note: '', remind: null, remindSeen: '', entries: [], ...raw };   // tags 不在这里补：没有这个字段 = 还没整理过，见 titleTagsToField()
   const future = a.date > todayKey();
   if (typeof a.countdown !== 'boolean') a.countdown = a.repeat === 'yearly' ? a.countMode !== 'since' : future;
   if (typeof a.memorial !== 'boolean') a.memorial = a.repeat === 'yearly' ? a.countMode === 'since' : !future;
@@ -908,14 +908,15 @@ function birthdayItem() {
 const allDays = () => { const b = birthdayItem(); return [...(b ? [b] : []), ...state.days, ...state.shows.filter(attended).map(showItem)]; };
 const annById = id => allDays().find(a => a.id === id);
 // 名称可以有好几行；只能放一行的地方用第一行
-// 一句话里的标签（v0.19）：和手记一样，直接写 #标签，以文字为准，不另外存。写在最后的几个显示成灰色小字，名称里不带
+// v0.19 的标签写在句子里（#标签），v0.20 起单独存在 tags 里。下面两行只用来整理旧数据，和去掉从手记里挑来的句子末尾的标签
 const TAIL_TAGS = new RegExp(`(?:\\s*(?<![A-Za-z0-9_&#/])#${TAG_CHARS}+)+\\s*$`);
 function splitTitle(title) {
   const m = (title || '').match(TAIL_TAGS);
   return m && m.index && tagsInText(m[0]).length ? [title.slice(0, m.index).trimEnd(), m[0].trim()] : [title || '', ''];
 }
-const titleHTML = title => { const [main, tags] = splitTitle(title); return `<span class="tl-t">${esc(main)}</span>${tags ? `<span class="tl-tags"> ${esc(tags)}</span>` : ''}`; };
-const annName = a => { const l = (a.title || '').split('\n').find(x => x.trim()) || ''; return splitTitle(l)[0]; };
+const annTags = a => a.show ? [] : (a.tags || []).map(tagById).filter(Boolean);   // 演出的标签是另一套（文字），不算
+const titleHTML = a => { const tags = annTags(a); return `<span class="tl-t">${esc(a.title)}</span>${tags.length ? `<span class="tl-tags"> ${tags.map(t => '#' + esc(t.name)).join(' ')}</span>` : ''}`; };
+const annName = a => (a.title || '').split('\n').find(x => x.trim()) || '';
 /* ----- 分类和颜色（v0.18）-----
    存在 prefs.dayCats：[{ name, color }]，顺序就是显示顺序；没改过时用下面这一套（Lili 以前写时间轴用的 17 类）。
    已经用过、但不在里面的分类排在后面，没有颜色（和正文同色）。旧的 prefs.dayGroupOrder 只用来给它们排序。 */
@@ -1042,8 +1043,8 @@ function axisById(id) {
 }
 // 时间轴上每一条有哪些标签：自己写的 + 展开的手记里的。返回 条目 → [tagId]
 function axisTagger() {
-  const byId = new Map(state.entries.map(e => [e.id, e])), byName = new Map(state.tags.map(t => [t.name.toLowerCase(), t.id]));
-  return a => [...new Set([...(a.entry || a.show ? [] : tagsInText(a.title).map(n => byName.get(n.toLowerCase()))), ...(a.entries || []).flatMap(id => (byId.get(id) || { tags: [] }).tags)].filter(Boolean))];
+  const byId = new Map(state.entries.map(e => [e.id, e]));
+  return a => [...new Set([...(a.entry ? [] : annTagIds(a)), ...(a.entries || []).flatMap(id => (byId.get(id) || { tags: [] }).tags)])];
 }
 function axisTagCounts() {
   const of = axisTagger(), n = new Map();
@@ -1113,7 +1114,7 @@ function ageAt(birth, k) {
 function tlDayHTML(day, items, sel, inks, ids) {
   return `<li class="tl-day"><button type="button" class="tl-date" data-sayday="${day}" title="给这天补一句" aria-label="${fmtFull(day)}，给这天补一句">${day.slice(5)}</button>${items.map(a => {
     const more = a.show ? '（现场）' : !a.free && (a.entries || []).some(id => ids.has(id)) ? '（手记）' : '';
-    return `<button type="button" class="tl-ev${a.free ? ' free' : ''}" data-ann="${a.id}" aria-current="${a.id === sel}"${inks.get(dayGroupOf(a)) || ''}>${a.free ? '<span aria-label="手记">✎ </span>' : ''}${a.free || a.show ? `<span class="tl-t">${esc(a.title)}</span>` : titleHTML(a.title)}${more ? `<i>${more}</i>` : ''}</button>${state.dline === a.id && isPhone() ? lineActsHTML(a) : ''}`;
+    return `<button type="button" class="tl-ev${a.free ? ' free' : ''}" data-ann="${a.id}" aria-current="${a.id === sel}"${inks.get(dayGroupOf(a)) || ''}>${a.free ? '<span aria-label="手记">✎ </span>' : ''}${a.free ? `<span class="tl-t">${esc(a.title)}</span>` : titleHTML(a)}${more ? `<i>${more}</i>` : ''}</button>${state.dline === a.id && isPhone() ? lineActsHTML(a) : ''}`;
   }).join('')}</li>`;
 }
 // 点开一句话：换分类、展开写、编辑、删除
@@ -1123,7 +1124,7 @@ function lineActsHTML(a, full = true) {
 }
 async function putLine(a) {
   const n = { ...a, updatedAt: new Date().toISOString() };
-  try { await inTime(ensureTags(tagsInText(n.title))); await inTime(Store.put('anniversaries', n)); } catch (err) { toast('没能保存，可能是网络断了，请再试一次', 5000); return false; }
+  try { await inTime(Store.put('anniversaries', n)); } catch (err) { toast('没能保存，可能是网络断了，请再试一次', 5000); return false; }
   const i = state.days.findIndex(x => x.id === a.id);
   if (i >= 0) state.days[i] = n; else state.days.push(n);
   return true;
@@ -1152,27 +1153,7 @@ function renderSay() {
   input.setAttribute('style', (catInks().get(state.say.group) || '').replace(/^ style="|"$/g, ''));
   $('#say-date').value = state.say.date || todayKey();
   $('#say-cats').innerHTML = catPicksHTML(state.say.group, 'data-saycat');
-  renderSayTags();
   $('#say-note').textContent = state.say.text.trim() ? '把这句展开写' : '写一篇手记';
-}
-// 正在打 #标签：提示已有的；没在打时只有“# 加标签”
-function sayHash() {
-  const el = $('#say-text'), v = el.value, at = el.selectionStart ?? v.length;
-  const m = v.slice(0, at).match(new RegExp(`${TAG_BEFORE}#(${TAG_CHARS}*)$`));
-  return m ? { start: at - m[2].length, end: at, q: m[2].toLowerCase() } : null;
-}
-function renderSayTags() {
-  const h = sayHash(), n = h && axisTagCounts(), m = h && tagCounts(), used = t => (n.get(t.id) || 0) + (m.get(t.id) || 0);
-  const list = h ? state.tags.filter(t => t.name.toLowerCase().includes(h.q) && t.name.toLowerCase() !== h.q)
-    .sort((a, b) => b.name.toLowerCase().startsWith(h.q) - a.name.toLowerCase().startsWith(h.q) || used(b) - used(a)).slice(0, 10) : [];
-  $('#say-tags').innerHTML = h ? list.map(t => `<button type="button" data-saytag="${esc(t.name)}">#${esc(t.name)}</button>`).join('') || '<span class="muted">打完空一格，就是一个新标签</span>'
-    : '<button type="button" id="say-hash"># 加标签</button>';
-}
-function sayInsert(text, start, end) {
-  const el = $('#say-text');
-  el.focus({ preventScroll: true });
-  el.setRangeText(text, start, end, 'end');
-  setSay({ text: el.value });
 }
 const setSay = patch => { Object.assign(state.say, patch); writePref('say', state.say); renderSay(); };
 const openSay = open => { $('#say-more').hidden = !open; };
@@ -1274,7 +1255,7 @@ function entryInner(e, h = 'h1') {
 function axisBlockHTML(e) {
   const anns = state.days.filter(a => (a.entries || []).includes(e.id)).sort((x, y) => x.date.localeCompare(y.date) || (x.createdAt || '').localeCompare(y.createdAt || ''));
   const onShow = state.shows.some(s => attended(s) && s.entries.includes(e.id)), inks = catInks(), auto = noteGroup(e);
-  const row = a => `<div class="ax-row"><button type="button" class="ax-t" data-axopen="${a.id}" aria-expanded="${state.axOpen === a.id}"${inks.get(dayGroupOf(a)) || ''}>${titleHTML(a.title)}</button>${state.axOpen === a.id
+  const row = a => `<div class="ax-row"><button type="button" class="ax-t" data-axopen="${a.id}" aria-expanded="${state.axOpen === a.id}"${inks.get(dayGroupOf(a)) || ''}>${titleHTML(a)}</button>${state.axOpen === a.id
     ? `<div class="tl-acts">${catPicksHTML(dayGroupOf(a), 'data-linecat', ` data-id="${a.id}"`)}<div class="tl-btns"><button type="button" data-lineedit="${a.id}">编辑</button><button type="button" data-goann="${a.id}">在时间轴里看</button></div></div>` : ''}</div>`;
   return `<section class="rd-anns ax"><p class="d-label">在时间轴上</p>
     ${anns.map(row).join('')}
@@ -1293,7 +1274,7 @@ function lineDetailHTML(a) {
   return `<article class="d-detail" aria-label="${esc(annName(a))}">
     ${isPhone() ? '<button type="button" class="btn ghost back-link" id="ann-back">← 返回</button>' : ''}
     <p class="d-label">${fmtFull(a.date)}</p>
-    <div class="d-head ln-head"><h3${catInks().get(dayGroupOf(a)) || ''}>${titleHTML(a.title)}</h3><button type="button" class="btn" id="ann-edit">编辑</button></div>
+    <div class="d-head ln-head"><h3${catInks().get(dayGroupOf(a)) || ''}>${titleHTML(a)}</h3><button type="button" class="btn" id="ann-edit">编辑</button></div>
     ${linked.length ? '' : lineActsHTML(a, false)}
     ${a.note ? `<p class="d-note">${esc(a.note)}</p>` : ''}
     ${linked.map(entryBlockHTML).join('')}
@@ -1322,7 +1303,7 @@ function annDetailHTML(a) {
   return `<article class="d-detail" aria-label="${esc(annName(a))}">
     ${isPhone() ? '<button type="button" class="btn ghost back-link" id="ann-back">← 返回</button>' : ''}
     ${gridHTML(a, i, today)}
-    <div class="d-head">${a.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(a.emoji)}</span>` : ''}<h3>${titleHTML(a.title)}</h3>
+    <div class="d-head">${a.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(a.emoji)}</span>` : ''}<h3>${titleHTML(a)}</h3>
       <button type="button" class="btn" id="ann-edit">${a.birthday ? '改出生日期' : '编辑'}</button></div>
     ${tags.length ? `<p class="d-meta">${esc(tags.join(' · '))}</p>` : ''}
     <div class="d-big"><span class="pre">${i.days === 0 ? '' : i.mode === 'since' ? '已经' : '还有'}</span>${numHTML(i)}</div>
@@ -1619,7 +1600,7 @@ function goAnn(id) {
 function newAnn(extra = {}) {
   return {
     id: uid(), title: '', date: todayKey(), emoji: '', group: state.dview === 'list' && state.dgroups.length === 1 ? state.dgroups[0] : '',
-    repeat: 'none', countdown: false, memorial: false, life: state.dview === 'life', remind: null, remindSeen: '', entries: [], note: '',
+    repeat: 'none', countdown: false, memorial: false, life: state.dview === 'life', remind: null, remindSeen: '', entries: [], tags: [], note: '',
     createdAt: new Date().toISOString(), updatedAt: null, ...extra,
   };
 }
@@ -1630,13 +1611,14 @@ function openAnnEditor(a, isNew) {
   if (a.show) return openShowEditor(showById(a.show), false);
   closeMPanel();
   const sel = new Set((a.entries || []).filter(id => state.entries.some(e => e.id === id)));
-  state.dEditing = { kind: 'ann', a: { ...a, group: dayGroupOf(a), entries: [...sel] }, isNew, flagsTouched: !isNew, sel, lkDay: a.date, lkDayTouched: false };
+  state.dEditing = { kind: 'ann', a: { ...a, group: dayGroupOf(a), entries: [...sel] }, isNew, flagsTouched: !isNew, sel, lkDay: a.date, lkDayTouched: false,
+    lists: { dtags: annTags(a).map(t => t.name) }, tags0: annTags(a).map(t => t.name).join(' ') };
   $('#editor').innerHTML = `<div class="dialog ann-form" role="dialog" aria-modal="true" aria-label="${isNew ? '记一个日子' : '编辑日子'}">
     <div class="af-top">
       <label class="sr-only" for="af-emoji">图标</label>
       <input id="af-emoji" class="af-emoji" value="${esc(a.emoji)}" placeholder="☺" autocomplete="off">
       <label class="sr-only" for="af-title">内容</label>
-      <textarea id="af-title" class="af-title" rows="1" placeholder="发生了什么？可以写好几行，也可以加 #标签">${esc(a.title)}</textarea>
+      <textarea id="af-title" class="af-title" rows="1" placeholder="发生了什么？可以写好几行">${esc(a.title)}</textarea>
     </div>
     <div class="af-picks" role="group" aria-label="常用图标">${EMOJI_PICKS.map(e => `<button type="button" data-pick="${e}">${e}</button>`).join('')}</div>
     <label class="dialog-label" for="af-date">日期</label>
@@ -1645,6 +1627,7 @@ function openAnnEditor(a, isNew) {
     <input id="af-group" class="dialog-input" list="af-groups" value="${esc(dayGroupOf(a))}" placeholder="比如：英国、攀岩、DDL" autocomplete="off">
     <datalist id="af-groups">${dayGroups().map(g => `<option value="${esc(g)}">`).join('')}</datalist>
     <div id="af-cats">${catPicksHTML(dayGroupOf(a), 'data-afcat')}</div>
+    ${tokenField('dtags', '标签')}
     <label class="af-check"><input type="checkbox" id="af-repeat" ${a.repeat === 'yearly' ? 'checked' : ''}> 每年重复</label>
     <div class="af-flags" role="group" aria-label="标记">
       <label class="af-check"><input type="checkbox" id="af-countdown" ${a.countdown ? 'checked' : ''}> 倒数日</label>
@@ -1672,6 +1655,7 @@ function fitAnnTitle() {
   ta.style.height = ta.scrollHeight + 'px';
 }
 function readAnnForm() {
+  finishTokenEdit();   // 正在改的标签也算上
   const r = $('#af-remind').value;
   return {
     ...state.dEditing.a,
@@ -1687,6 +1671,15 @@ function readAnnForm() {
     entries: [...state.dEditing.sel],
   };
 }
+// 标签框里的名字，打了还没按回车的也算
+function annTagNames() {
+  const ed = state.dEditing, keep = ed.lists.dtags;
+  ed.lists.dtags = [...keep];
+  addTokens('dtags', $('#tk-in-dtags').value);
+  const names = ed.lists.dtags;
+  ed.lists.dtags = keep;
+  return names;
+}
 function annDirty() {
   const ed = state.dEditing;
   if (!ed) return false;
@@ -1694,6 +1687,7 @@ function annDirty() {
   if (ed.kind !== 'ann') return false;
   const now = readAnnForm();
   return ['emoji', 'title', 'date', 'group', 'repeat', 'countdown', 'memorial', 'life', 'remind'].some(k => now[k] !== ed.a[k])
+    || annTagNames().join(' ') !== ed.tags0
     || now.entries.length !== ed.a.entries.length || now.entries.some(id => !ed.a.entries.includes(id));
 }
 function closeAnnEditor() {
@@ -1707,12 +1701,12 @@ async function cancelAnnEditor() {
 async function saveAnn() {
   const ed = state.dEditing;
   if (!ed) return;
-  const a = readAnnForm();
+  const a = readAnnForm(), names = annTagNames();
   if (!a.title.trim()) { toast('写点内容吧'); $('#af-title').focus(); return; }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(a.date)) { toast('请选一个日期'); $('#af-date').focus(); return; }
   a.updatedAt = new Date().toISOString();
   $('#af-save').disabled = true;
-  try { await ensureTags(tagsInText(a.title)); await Store.put('anniversaries', a); }
+  try { a.tags = await ensureTags(names); await Store.put('anniversaries', a); }
   catch (err) {
     $('#af-save').disabled = false;
     toast('没能保存，可能是网络断了。内容还在，联网后再点“保存”。', 6000);
@@ -2279,8 +2273,7 @@ function openShowEditor(s, isNew) {
     ${dlHTML('sf-cities', showPool('city'))}${dlHTML('sf-venues', showPool('venue'))}
     <div class="sf-cols"><div>${f('sf-cat', '分类', s.category, 'list="sf-cats" placeholder="比如：音乐剧、乐队"')}</div><div>${f('sf-seat', '座位号', s.seat)}</div></div>
     ${dlHTML('sf-cats', showPool('category'))}
-    ${Object.keys(SHOW_LISTS).map(k => `<div class="tk-wrap"><label class="dialog-label" for="tk-in-${k}">${SHOW_LISTS[k]}</label>
-      <div class="tk-box" id="tk-${k}" data-sort-zone="tk-${k}" data-zone-id="">${tokensHTML(k)}</div><div class="tk-sug" id="tks-${k}" role="group" aria-label="以前填过的" hidden></div></div>`).join('')}
+    ${Object.keys(SHOW_LISTS).map(k => tokenField(k, SHOW_LISTS[k])).join('')}
     <p class="dialog-label">我的评分</p>
     <div class="sf-stars" id="sf-stars">${ratePickerHTML(s.rating)}</div>
     <div class="sf-cols sf-money">
@@ -2354,8 +2347,19 @@ async function autoShowColors() {
   if (!c) { toast('没能读出海报的颜色，可能是网络断了'); return; }
   Object.assign(ed, { bg: c.bg, bg2: c.bg2, fg: '' }); ed.fgSet = false; renderShowLook();
 }
+const tokenField = (k, label) => `<div class="tk-wrap"><label class="dialog-label" for="tk-in-${k}">${label}</label>
+      <div class="tk-box" id="tk-${k}" data-sort-zone="tk-${k}" data-zone-id="">${tokensHTML(k)}</div><div class="tk-sug" id="tks-${k}" role="group" aria-label="以前填过的" hidden></div></div>`;
 // 阵容、嘉宾等：一个个名字，回车或顿号、逗号分开；打字时提示以前填过的
 const TK_SPLIT = /[、,，;；\n]/;
+// 时间轴的标签（dtags）和手记共用一套，手记里要能写成 #标签，所以名字里不能有空格和标点：遇到就分成两个，纯数字不算
+const TAG_SPLIT = new RegExp(`[${TAG_STOP}]`);
+const tkSplit = k => k === 'dtags' ? TAG_SPLIT : TK_SPLIT;
+const tkNames = (k, text) => text.split(tkSplit(k)).map(v => v.trim().replace(/^#/, '')).filter(v => v && !(k === 'dtags' && isNumberTag(v)));
+function tkPool(k) {
+  if (k !== 'dtags') return showPool(k);
+  const n = axisTagCounts(), m = tagCounts(), used = t => (n.get(t.id) || 0) + (m.get(t.id) || 0);
+  return [...state.tags].sort((a, b) => used(b) - used(a)).map(t => t.name);
+}
 // 点名字改字，按住拖动排序（手机长按）
 const tokenHTML = (k, v) => `<span class="tk" data-sort-kind="tk-${k}" data-sort-id="${esc(v)}"><button type="button" class="tk-name" data-tkedit="${k}" title="点一下改字；按住拖动排序">${esc(v)}</button><button type="button" data-tkrm="${k}" aria-label="去掉 ${esc(v)}">×</button></span>`;
 const tokenIndex = el => [...el.parentElement.querySelectorAll(':scope > .tk')].indexOf(el);
@@ -2377,7 +2381,7 @@ function finishTokenEdit(keep = true) {
   if (!te) return;
   ed.tkEdit = null;                       // 先清掉：移走输入框时会再触发一次 focusout
   const { k, tk, input, old } = te, list = ed.lists[k], i = tokenIndex(tk);
-  const names = keep ? input.value.split(TK_SPLIT).map(v => v.trim().replace(/^#/, '')).filter(Boolean) : [old];
+  const names = keep ? tkNames(k, input.value) : [old];
   const fresh = names.filter((v, n) => names.findIndex(x => x.toLowerCase() === v.toLowerCase()) === n
     && !list.some((x, j) => j !== i && x.toLowerCase() === v.toLowerCase()));
   if (names.length && !fresh.length) { toast('已经有这个名字了'); fresh.push(old); }
@@ -2396,17 +2400,16 @@ function renderTokens(k, focus) {
   if (focus) $('#tk-in-' + k).focus();
 }
 function addTokens(k, text) {
-  const list = state.dEditing.lists[k], pool = showPool(k);
-  for (let v of text.split(TK_SPLIT)) {
-    v = v.trim().replace(/^#/, '');
-    if (!v || list.some(x => x.toLowerCase() === v.toLowerCase())) continue;
+  const list = state.dEditing.lists[k], pool = tkPool(k);
+  for (const v of tkNames(k, text)) {
+    if (list.some(x => x.toLowerCase() === v.toLowerCase())) continue;
     list.push(pool.find(x => x.toLowerCase() === v.toLowerCase()) || v);   // 只是大小写不同：用以前的写法
   }
 }
 function tokenSuggest(input) {
   const k = input.dataset.tk, q = input.value.trim().toLowerCase(), box = $('#tks-' + k);
   const have = state.dEditing.lists[k].map(x => x.toLowerCase());
-  const list = q ? showPool(k).filter(v => v.toLowerCase().includes(q) && !have.includes(v.toLowerCase())).slice(0, 8) : [];
+  const list = q || k === 'dtags' ? tkPool(k).filter(v => v.toLowerCase().includes(q) && !have.includes(v.toLowerCase())).slice(0, 8) : [];
   box.hidden = !list.length;
   box.innerHTML = list.map(v => `<button type="button" data-tkadd="${k}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
 }
@@ -2534,6 +2537,7 @@ function renderMain() {
   if (state.shown !== state.section) { state.scrolls[state.shown] = mainScroll(); state.shown = state.section; }   // 换板块：记下刚才翻到哪里
   const journal = state.section === 'journal', live = state.section === 'live';
   const reading = journal && state.page === 'journal' && !!state.reading;
+  document.body.classList.toggle('plain', !journal);   // 时间轴和现场用无衬线字体，见 style.css
   const newLabel = journal ? '写一篇' : live ? '记一场' : '记一个日子';
   const axis = state.section === 'days' && state.dview === 'list';   // 时间轴列表用“记一句”，不用＋
   renderSay();
@@ -3514,14 +3518,11 @@ async function renameTag(tag, input) {
   if (state.tags.some(x => x.id !== tag.id && x.name.toLowerCase() === name.toLowerCase())) { toast('已经有同名标签了'); return; }
   const re = oneTagRE(tag.name);
   const touched = state.entries.filter(e => e.tags.includes(tag.id)).map(e => ({ ...e, body: e.body.replace(re, (m, before) => before + '#' + name) }));
-  const days = state.days.filter(a => annTagIds(a).includes(tag.id)).map(a => ({ ...a, title: a.title.replace(re, (m, before) => before + '#' + name) }));
   try {
     await Store.put('tags', { ...tag, name });
     await Store.putMany('entries', touched);
-    await Store.putMany('anniversaries', days);
   } catch (err) { toast('没能改名，可能是网络断了'); await loadAll(); render(); return; }
   tag.name = name;
-  days.forEach(a => { state.days[state.days.findIndex(x => x.id === a.id)] = a; });
   touched.forEach(e => { state.entries[state.entries.findIndex(x => x.id === e.id)] = e; });
   render();
   toast(`已改名为 #${name}`);
@@ -3533,11 +3534,7 @@ async function deleteTag(tag) {
     ...e, tags: e.tags.filter(x => x !== tag.id),
     body: e.body.replace(re, (m, before) => before + m.slice(before.length + 1)),
   }));
-  // 时间轴上：写在句子最后的直接去掉，写在句子中间的留下文字
-  const days = state.days.filter(a => annTagIds(a).includes(tag.id)).map(a => {
-    const [main, tail] = splitTitle(a.title), word = (m, before) => before + m.slice(before.length + 1);
-    return { ...a, title: [main.replace(re, word), tail.replace(re, (m, before) => before).replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ') };
-  });
+  const days = state.days.filter(a => annTagIds(a).includes(tag.id)).map(a => ({ ...a, tags: a.tags.filter(x => x !== tag.id) }));
   try {
     await Store.putMany('entries', touched);
     await Store.putMany('anniversaries', days);
@@ -3734,9 +3731,25 @@ async function loadAll() {
   // 现场：旧数据缺的字段补上默认值
   state.shows = (await Store.all('shows')).map(normalizeShow);
   try {
-    await ensureTags([...new Set(state.days.flatMap(a => tagsInText(a.title)))]);
+    await titleTagsToField();
     await notesToEntries();
-  } catch (err) { console.warn('备注没能转成手记，下次打开会再试', err); }
+  } catch (err) { console.warn('时间轴的旧标签 / 备注没能整理，下次打开会再试', err); }
+}
+
+/* v0.20：标签从句子里挪到单独的 tags（存标签 id）。只处理还没有 tags 这个字段、而且句子里有 #标签 的：
+   写在最后的直接拿走，写在句子中间的去掉 #、留下文字。整理过就有 tags 了，之后句子里再写 # 只是普通文字。 */
+async function titleTagsToField() {
+  const days = [];
+  for (const a of state.days) {
+    if (a.tags) continue;
+    const names = tagsInText(a.title);
+    if (!names.length) { a.tags = []; continue; }
+    const tags = await ensureTags(names), main = splitTitle(a.title)[0];
+    days.push({ ...a, tags, title: names.reduce((t, n) => t.replace(oneTagRE(n), (m, before) => before + m.slice(before.length + 1)), main) });
+  }
+  if (!days.length) return;
+  await Store.putMany('anniversaries', days);
+  days.forEach(a => { state.days[state.days.findIndex(x => x.id === a.id)] = a; });
 }
 
 /* v0.19：时间轴不再有备注，以前写的备注每条变成一篇手记（标题 = 那件事，正文 = 备注），关联回那件事。
@@ -3929,8 +3942,6 @@ document.addEventListener('click', async ev => {
   }
   // 时间轴：一句话
   if (t.matches('[data-saycat]')) { setSay({ group: state.say.group === t.dataset.saycat ? '' : t.dataset.saycat }); $('#say-text').focus({ preventScroll: true }); return; }
-  if (t.id === 'say-hash') { const el = $('#say-text'), v = el.value; sayInsert((v && !/\s$/.test(v) ? ' ' : '') + '#', v.length, v.length); return; }
-  if (t.matches('[data-saytag]')) { const h = sayHash(); if (h) sayInsert(t.dataset.saytag + ' ', h.start, h.end); return; }
   if (t.matches('[data-sayday]')) { setSay({ date: t.dataset.sayday === todayKey() ? '' : t.dataset.sayday }); openSay(true); $('#say-text').focus({ preventScroll: isPhone() }); return; }
   if (t.id === 'say-full') { openAnnEditor(newAnn({ ...(state.say.id ? { id: state.say.id } : {}), title: state.say.text.trim(), date: state.say.date || todayKey(), group: state.say.group, life: false, countdown: (state.say.date || '') > todayKey() }), true); state.dEditing.fromSay = true; return; }
   if (t.id === 'say-note') {
@@ -3972,10 +3983,10 @@ document.addEventListener('click', async ev => {
     const old = src && state.days.find(a => a.src === src && (a.entries || []).includes(e.id));
     let ok;
     if (old) {
-      if ((old.title !== trimEnd(src) || old.note || !isPlainLine(old)) && !await askConfirm(`这一句后来改过（“${annName(old)}”），要从时间轴删除吗？手记不受影响。`, '删除')) { t.disabled = false; return; }
+      if ((old.title !== splitTitle(trimEnd(src))[0] || old.note || !isPlainLine(old)) && !await askConfirm(`这一句后来改过（“${annName(old)}”），要从时间轴删除吗？手记不受影响。`, '删除')) { t.disabled = false; return; }
       ok = await removeLine(old);
     } else {
-      const a = newAnn({ title: src ? trimEnd(src) : axisLabel(e), date: e.date.slice(0, 10), group: src ? noteGroup(e) : t.dataset.promote, life: false, entries: [e.id], ...(src ? { src } : {}) });
+      const a = newAnn({ title: splitTitle(src ? trimEnd(src) : axisLabel(e))[0], date: e.date.slice(0, 10), group: src ? noteGroup(e) : t.dataset.promote, life: false, entries: [e.id], ...(src ? { src } : {}) });
       ok = await putLine(a);
       if (ok) { state.axOpen = src ? a.id : null; if (state.dsel === 'entry:' + e.id && !src) state.dsel = a.id; }
     }
@@ -4219,7 +4230,8 @@ $('#editor').addEventListener('mousedown', ev => {
 });
 $('#say-form').addEventListener('submit', ev => { ev.preventDefault(); submitSay(); });
 $('#say-text').addEventListener('focus', () => openSay(true));
-document.addEventListener('pointerdown', ev => { if (!ev.target.closest('#say, .tl-date') && !state.say.text) openSay(false); });
+// 点完（不是按下时）才收起：按下就收起的话列表会往上跳，这一下就点空了。true：要赶在按钮被重画之前判断
+document.addEventListener('click', ev => { if (!ev.target.closest('#say, .tl-date') && !state.say.text) openSay(false); }, true);
 $('#lightbox').addEventListener('click', () => { $('#lightbox').hidden = true; });
 
 document.addEventListener('input', ev => {
@@ -4247,8 +4259,8 @@ document.addEventListener('input', ev => {
   if (t.matches('.tk-edit')) { t.style.width = tokenWidth(t.value); return; }
   if (t.matches('[data-tk]') && state.dEditing) {   // 阵容等：打了顿号、逗号就分成一个个名字
     const k = t.dataset.tk;
-    if (!ev.isComposing && TK_SPLIT.test(t.value)) {
-      const parts = t.value.split(TK_SPLIT), rest = parts.pop();
+    if (!ev.isComposing && tkSplit(k).test(t.value)) {
+      const parts = t.value.split(tkSplit(k)), rest = parts.pop();
       addTokens(k, parts.join('、'));
       renderTokens(k, true);
       const inp = $('#tk-in-' + k); inp.value = rest.trimStart(); tokenSuggest(inp);
@@ -4312,8 +4324,9 @@ document.addEventListener('focusout', ev => {
   if (ev.target.id === 'ed-body') setTimeout(renderTagSuggest, 200);
   if (ev.target.matches('.tk-edit')) finishTokenEdit();
   if (ev.target.id === 'new-nb') setTimeout(() => finishAddingNotebook(true), 0);
-  if (ev.target.dataset && ev.target.dataset.tk) { const box = $('#tks-' + ev.target.dataset.tk); setTimeout(() => { if (box) box.hidden = true; }, 150); }
+  if (ev.target.dataset && ev.target.dataset.tk) { const box = $('#tks-' + ev.target.dataset.tk); setTimeout(() => { if (box && !(document.activeElement && document.activeElement.dataset.tk === ev.target.dataset.tk)) box.hidden = true; }, 150); }
 });
+document.addEventListener('focusin', ev => { if (ev.target.id === 'tk-in-dtags') tokenSuggest(ev.target); });
 
 document.addEventListener('keydown', ev => {
   if (!$('#login').hidden || !$('#loading').hidden) return;
