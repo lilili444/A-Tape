@@ -87,7 +87,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.20.0';
+const APP_VERSION = '0.21.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -226,7 +226,7 @@ const state = {
   dsel: null,                  // 选中的日子（电脑上显示在右边）
   dopen: false,                // 手机上是否打开了详情页
   dtags: [],                   // 时间轴只看这些标签（可以多选，要同时有；和手记选中的 tagSel 分开记）
-  dline: null,                 // 手机：时间轴上点开了操作的那一句
+  dline: null,                 // 手机：时间轴上在原地展开的那一条（一句话 / 手记 / 演出）
   dscroll: 0,                  // 手机：打开详情页之前翻到哪里
   axisNotes: readPref('axisNotes', true),   // 时间轴上显示没有对应事件的手记（✎）
   say: { text: '', group: '', date: '', ...readPref('say', {}) },   // “记一句”里还没记下的内容（存在本机，关掉也不丢）
@@ -1114,13 +1114,34 @@ function ageAt(birth, k) {
 function tlDayHTML(day, items, sel, inks, ids) {
   return `<li class="tl-day"><button type="button" class="tl-date" data-sayday="${day}" title="给这天补一句" aria-label="${fmtFull(day)}，给这天补一句">${day.slice(5)}</button>${items.map(a => {
     const more = a.show ? '（现场）' : !a.free && (a.entries || []).some(id => ids.has(id)) ? '（手记）' : '';
-    return `<button type="button" class="tl-ev${a.free ? ' free' : ''}" data-ann="${a.id}" aria-current="${a.id === sel}"${inks.get(dayGroupOf(a)) || ''}>${a.free ? '<span aria-label="手记">✎ </span>' : ''}${a.free ? `<span class="tl-t">${esc(a.title)}</span>` : titleHTML(a)}${more ? `<i>${more}</i>` : ''}</button>${state.dline === a.id && isPhone() ? lineActsHTML(a) : ''}`;
+    return `<button type="button" class="tl-ev${a.free ? ' free' : ''}" data-ann="${a.id}" aria-current="${a.id === sel}"${isPhone() ? ` aria-expanded="${state.dline === a.id}"` : ''}${inks.get(dayGroupOf(a)) || ''}>${a.free ? '<span aria-label="手记">✎ </span>' : ''}${a.free ? `<span class="tl-t">${esc(a.title)}</span>` : titleHTML(a)}${more ? `<i>${more}</i>` : ''}</button>${state.dline === a.id && isPhone() ? openLineHTML(a) : ''}`;
   }).join('')}</li>`;
+}
+// 手机：点一条，内容就在它下面展开（v0.21），不换页。最后有“收起”，回到这一条
+function openLineHTML(a) {
+  const linked = linkedEntries(a), btn = (attr, id, label, cls = '') => `<button type="button" ${attr}="${id}"${cls}>${label}</button>`;
+  let html, acts = '';
+  if (a.show) html = showDetailHTML(showById(a.show), 'inline');
+  else if (a.entry) html = linked.map(e => entryBlockHTML(e, a.title) + axisBlockHTML(e)).join('');
+  else if (!isPlainLine(a)) html = annDetailHTML(a, true);
+  else if (!linked.length) html = lineActsHTML(a) + sinceHTML(a);
+  else {
+    html = linked.map(e => entryBlockHTML(e, annName(a))).join('') + sinceHTML(a);
+    acts = btn('data-lineedit', a.id, '编辑这一句') + btn('data-linedel', a.id, '删除这一句', ' class="del"');
+  }
+  return `<div class="tl-open" data-open="${a.id}">${html}<div class="tl-btns">${acts}${btn('data-lineshut', a.id, '收起 ↑')}</div></div>`;
+}
+// 展开 / 收起：上面原来展开的会收起来，页面会跳，所以把点的那一条留在原来的位置
+function toggleLine(id, open = state.dline !== id) {
+  const row = () => document.querySelector(`.tl-ev[data-ann="${CSS.escape(id)}"]`), top = row() ? row().getBoundingClientRect().top : 0;
+  state.dline = open ? id : null; state.dsel = id; state.dAllMarks = false;
+  renderMain();
+  if (row()) setMainScroll(Math.max(0, mainScroll() + row().getBoundingClientRect().top - Math.max(top, 60)));   // 60：从底下点“收起”时，这一条停在顶部栏下面
 }
 // 点开一句话：换分类、展开写、编辑、删除
 function lineActsHTML(a, full = true) {
   return `<div class="tl-acts">${catPicksHTML(dayGroupOf(a), 'data-linecat', ` data-id="${a.id}"`)}
-    <div class="tl-btns"><button type="button" data-linewrite="${a.id}">展开写成手记</button>${full ? `<button type="button" data-lineedit="${a.id}">编辑</button><button type="button" data-linego="${a.id}">详情</button><button type="button" class="del" data-linedel="${a.id}">删除</button>` : ''}</div></div>`;
+    <div class="tl-btns"><button type="button" data-linewrite="${a.id}">展开写成手记</button>${full ? `<button type="button" data-lineedit="${a.id}">编辑</button><button type="button" class="del" data-linedel="${a.id}">删除</button>` : ''}</div></div>`;
 }
 async function putLine(a) {
   const n = { ...a, updatedAt: new Date().toISOString() };
@@ -1264,24 +1285,29 @@ function axisBlockHTML(e) {
     ${state.pick === e.id ? '<p class="muted">点正文里的句子，每句是时间轴上的一条；再点一次取消。</p>' : ''}
   </section>`;
 }
-const entryBlockHTML = e => `<section class="d-note-full reader"><div class="td-row"><p class="d-label">${entryTime(e)}</p><span><button type="button" class="text-btn" data-openentry="${e.id}">单独打开</button><button type="button" class="text-btn" data-editentry="${e.id}">编辑手记</button></span></div>${entryInner(e, 'h4')}</section>`;
+// 手记标题和那句话一样时不重复显示
+const entryBlockHTML = (e, line = '') => `<section class="d-note-full reader"><div class="td-row"><p class="d-label">${entryTime(e)}</p><span><button type="button" class="text-btn" data-openentry="${e.id}">单独打开</button><button type="button" class="text-btn" data-editentry="${e.id}">编辑手记</button></span></div>${entryInner(e.title && e.title.trim() === line.trim() ? { ...e, title: '' } : e, 'h4')}</section>`;
 // 右栏里只看一篇没有对应事件的手记（电脑）
 const entryDetailHTML = e => `<article class="d-detail" aria-label="${ariaLabel(e)}">${entryBlockHTML(e)}${axisBlockHTML(e)}</article>`;
 // 一句话的详情：没有倒数日 / 纪念日这些标记的，先看内容和手记，天数和时间节点收起来
 const isPlainLine = a => !a.birthday && !a.countdown && !a.memorial && !a.life && a.repeat !== 'yearly';
+function sinceHTML(a) {
+  const today = todayKey(), i = dayInfo(a, today);
+  return i.mode === 'since' && i.days ? `<details class="d-days" ${state.dAllMarks ? 'open' : ''}><summary>已经 ${fmtN(i.days)} 天</summary>${gridHTML(a, i, today)}${marksHTML(a, today)}</details>` : '';
+}
 function lineDetailHTML(a) {
-  const today = todayKey(), i = dayInfo(a, today), linked = linkedEntries(a);
+  const linked = linkedEntries(a);
   return `<article class="d-detail" aria-label="${esc(annName(a))}">
     ${isPhone() ? '<button type="button" class="btn ghost back-link" id="ann-back">← 返回</button>' : ''}
     <p class="d-label">${fmtFull(a.date)}</p>
     <div class="d-head ln-head"><h3${catInks().get(dayGroupOf(a)) || ''}>${titleHTML(a)}</h3><button type="button" class="btn" id="ann-edit">编辑</button></div>
     ${linked.length ? '' : lineActsHTML(a, false)}
     ${a.note ? `<p class="d-note">${esc(a.note)}</p>` : ''}
-    ${linked.map(entryBlockHTML).join('')}
-    ${i.mode === 'since' && i.days ? `<details class="d-days" ${state.dAllMarks ? 'open' : ''}><summary>已经 ${fmtN(i.days)} 天</summary>${gridHTML(a, i, today)}${marksHTML(a, today)}</details>` : ''}
+    ${linked.map(e => entryBlockHTML(e, annName(a))).join('')}
+    ${sinceHTML(a)}
   </article>`;
 }
-function annDetailHTML(a) {
+function annDetailHTML(a, inline = false) {
   if (isPlainLine(a)) return lineDetailHTML(a);
   const today = todayKey(), i = dayInfo(a, today);
   const lines = [];
@@ -1301,7 +1327,7 @@ function annDetailHTML(a) {
   const tags = [a.group && '#' + dayGroupOf(a), a.countdown && '倒数日', a.memorial && '纪念日', a.life && '人生足迹', a.repeat === 'yearly' && '每年重复',
     a.remind != null && remindLabel(a.remind)].filter(Boolean);
   return `<article class="d-detail" aria-label="${esc(annName(a))}">
-    ${isPhone() ? '<button type="button" class="btn ghost back-link" id="ann-back">← 返回</button>' : ''}
+    ${isPhone() && !inline ? '<button type="button" class="btn ghost back-link" id="ann-back">← 返回</button>' : ''}
     ${gridHTML(a, i, today)}
     <div class="d-head">${a.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(a.emoji)}</span>` : ''}<h3>${titleHTML(a)}</h3>
       <button type="button" class="btn" id="ann-edit">${a.birthday ? '改出生日期' : '编辑'}</button></div>
@@ -1309,7 +1335,7 @@ function annDetailHTML(a) {
     <div class="d-big"><span class="pre">${i.days === 0 ? '' : i.mode === 'since' ? '已经' : '还有'}</span>${numHTML(i)}</div>
     <div class="d-lines">${lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>
     ${a.note ? `<p class="d-note">${esc(a.note)}</p>` : ''}
-    ${annEntriesHTML(a)}
+    ${inline ? linkedEntries(a).map(e => entryBlockHTML(e, annName(a))).join('') : annEntriesHTML(a)}
     ${!a.birthday && !linkedEntries(a).length ? `<p class="lv-jump"><button type="button" class="slot-write" data-linewrite="${a.id}">写一篇手记 →</button></p>` : ''}
     ${i.mode !== 'until' ? marksHTML(a, today) : ''}
   </article>`;
@@ -1589,11 +1615,14 @@ function renderDays() {
 function goAnn(id) {
   const a = annById(id);
   if (!a) return;
-  state.section = 'days'; state.dview = 'list'; state.dsel = id; state.dopen = isPhone();
+  state.section = 'days'; state.dview = 'list'; state.dsel = id;
+  const inList = isPhone() && a.date <= todayKey();   // 手机：过去的在列表里原地展开，以后的日子不在列表里，单独一页
+  state.dopen = isPhone() && !inList; state.dline = inList ? id : null; state.dscroll = 0;
   showInAxis(a);
   state.readFrom = null;
   state.dAllMarks = false;
   closeMPanel(); render(); scrollTop();
+  if (inList) { const row = document.querySelector(`.tl-ev[data-ann="${CSS.escape(id)}"]`); if (row) setMainScroll(mainScroll() + row.getBoundingClientRect().top - 60); }
 }
 
 /* ----- 新建 / 编辑一个日子（浮在上面的小纸） ----- */
@@ -2124,7 +2153,7 @@ function showDetailHTML(s, ctx) {
   const songs = s.setlist.split('\n').map(l => l.trim()).filter(Boolean);
   // 有海报：电脑上海报在左、内容在右；手机上海报在上（v0.13.2）。海报不加卡片底色
   return `<article class="d-detail lv-detail${s.poster ? ' has-poster' : ''}" aria-label="${esc(showName(s))}">
-    ${isPhone() || (ctx === 'live' && state.lmode !== 'list') ? `<button type="button" class="btn ghost back-link" id="${ctx === 'days' ? 'ann-back' : 'show-back'}">← 返回</button>` : ''}
+    ${(isPhone() && ctx !== 'inline') || (ctx === 'live' && state.lmode !== 'list') ? `<button type="button" class="btn ghost back-link" id="${ctx === 'days' ? 'ann-back' : 'show-back'}">← 返回</button>` : ''}
     ${s.poster ? `<div class="lv-hero"><img data-photo="${s.poster}" data-zoom="1" alt="${esc(showName(s))} 的海报"></div>` : ''}
     <div class="lv-main"><div class="d-head">${s.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(s.emoji)}</span>` : ''}<h3>${esc(showName(s))}</h3>
       <button type="button" class="btn" data-showedit="${s.id}">编辑</button></div>
@@ -2133,9 +2162,9 @@ function showDetailHTML(s, ctx) {
     ${Object.keys(SHOW_LISTS).filter(k => k !== 'tags').map(people).join('')}
     ${songs.length ? `<section class="lv-songs"><p class="d-label">歌单 · ${songs.length} 首</p><ol>${songs.map(x => `<li>${esc(x)}</li>`).join('')}</ol></section>` : ''}
     ${s.note ? `<p class="d-note">${esc(s.note)}</p>` : ''}
-    ${annEntriesHTML({ entries: s.entries })}
+    ${ctx === 'inline' ? linkedEntries(s).map(e => entryBlockHTML(e)).join('') : annEntriesHTML({ entries: s.entries })}
     ${linkedEntries(s).length ? '' : `<p class="lv-jump"><button type="button" class="slot-write" data-showwrite="${s.id}">写这场的手记 →</button></p>`}
-    ${ctx === 'days' ? `<p class="lv-jump"><button type="button" class="slot-write" data-goshow="${s.id}">在“现场”里看 →</button></p>` : ''}
+    ${ctx !== 'live' ? `<p class="lv-jump"><button type="button" class="slot-write" data-goshow="${s.id}">在“现场”里看 →</button></p>` : ''}
   </div></article>`;
 }
 function renderLive() {
@@ -3959,9 +3988,9 @@ document.addEventListener('click', async ev => {
     if (a && await putLine({ ...a, group: dayGroupOf(a) === g ? '' : g })) { showInAxis(annById(a.id)); render(); }
     return;
   }
-  if (t.matches('[data-linewrite]')) { const a = state.days.find(x => x.id === t.dataset.linewrite); if (a) { state.dline = null; writeFrom(a); } return; }
+  if (t.matches('[data-linewrite]')) { const a = state.days.find(x => x.id === t.dataset.linewrite); if (a) writeFrom(a); return; }   // 写完回来还是展开的，直接看到手记
   if (t.matches('[data-lineedit]')) { const a = annById(t.dataset.lineedit); if (a) openAnnEditor(a, false); return; }
-  if (t.matches('[data-linego]')) { state.dscroll = mainScroll(); state.dsel = t.dataset.linego; state.dopen = true; state.dAllMarks = false; renderMain(); scrollTop(); return; }
+  if (t.matches('[data-lineshut]')) return toggleLine(t.dataset.lineshut, false);
   if (t.matches('[data-linedel]')) {
     const a = state.days.find(x => x.id === t.dataset.linedel);
     if (!a || !await askConfirm(`删除“${annName(a)}”？删除后无法恢复。`, '删除')) return;
@@ -3988,8 +4017,9 @@ document.addEventListener('click', async ev => {
     } else {
       const a = newAnn({ title: splitTitle(src ? trimEnd(src) : axisLabel(e))[0], date: e.date.slice(0, 10), group: src ? noteGroup(e) : t.dataset.promote, life: false, entries: [e.id], ...(src ? { src } : {}) });
       ok = await putLine(a);
-      if (ok) { state.axOpen = src ? a.id : null; if (state.dsel === 'entry:' + e.id && !src) state.dsel = a.id; }
+      if (ok) { state.axOpen = src ? a.id : null; if (state.dsel === 'entry:' + e.id && !src) state.dsel = a.id; if (state.dline === 'entry:' + e.id) state.dline = a.id; }
     }
+    if (ok && old && state.dline === old.id) state.dline = 'entry:' + e.id;
     if (ok) render(); else t.disabled = false;
     return;
   }
@@ -3998,14 +4028,9 @@ document.addEventListener('click', async ev => {
     const a = axisById(t.dataset.ann);
     if (!a) return;
     state.pick = state.axOpen = null;
-    if (isPhone()) {   // 手机：有一篇手记的直接看全文；普通的一句点开操作；其他的（倒数日、演出……）看详情
-      const linked = a.show ? [] : linkedEntries(a);
-      if (a.entry || (linked.length === 1 && isPlainLine(a))) return openFromDays(linked[0].id);
-      if (!a.show && isPlainLine(a) && !linked.length) { state.dline = state.dline === a.id ? null : a.id; renderMain(); return; }
-      state.dscroll = mainScroll();
-    }
+    if (isPhone()) return toggleLine(a.id);   // 手机：在原地展开；电脑：在右边看
     state.dsel = a.id; state.dAllMarks = false;
-    if (isPhone()) { state.dopen = true; renderMain(); scrollTop(); } else render();   // render：侧栏日历也要圈出这一天
+    render();   // 侧栏日历也要圈出这一天
     return;
   }
   if (t.matches('[data-goann]')) return goAnn(t.dataset.goann);
