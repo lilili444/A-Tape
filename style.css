@@ -738,7 +738,6 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .lk-more summary { cursor: pointer; padding: 6px 0; font-size: 14px; color: var(--ink-soft); }
 .lk-more .dialog-label { margin-top: 8px; }
 .d-detail .d-after { margin: 24px 0 -18px; }
-.tl-future { font-size: 24px; color: var(--ink-soft); }
 .tl-open .d-big .big-num { font-size: 72px; }
 .d-days { margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 12px; }
 .d-days summary { cursor: pointer; font-size: 14px; color: var(--ink-soft); }

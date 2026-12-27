@@ -87,7 +87,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.2';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -226,7 +226,6 @@ const state = {
   dsel: null,                  // 选中的日子（电脑上显示在右边）
   dopen: false,                // 手机上是否打开了详情页
   dbook: null,                 // 时间轴只看这个日记本（阶段），null = 全部；和手记选中的 notebook 分开记
-  dfuture: false,              // 时间轴最上面的“以后”：是否全部展开（平时只放最近 3 个）
   dyears: 0,                   // 时间轴的看法：0 按天往下排 / 3 三年 / 5 五年（每年的同一天，看 anchor 那天）
   dtags: [],                   // 时间轴只看这些标签（可以多选，要同时有；和手记选中的 tagSel 分开记）
   dline: null,                 // 手机：时间轴上在原地展开的那一条（一句话 / 手记 / 演出）
@@ -1170,13 +1169,12 @@ function ageAt(birth, k) {
 /* ----- 时间轴：列表 + 详情 ----- */
 // 只放已经过去（含今天）的日子：同一天的几件事放在同一个日期下面，名称可以有好几行，不显示天数
 function tlLineHTML(a, sel, inks, ids) {
-  const today = todayKey(), i = a.free || a.entry ? null : dayInfo(a, today);
-  const parts = [a.show && '现场', !a.show && a.countdown && '倒数日', a.memorial && '纪念日', !a.show && !a.free && (a.entries || []).some(id => ids.has(id)) && '手记'].filter(Boolean);
-  const more = (parts.length ? `（${parts.join(' · ')}）` : '') + (a.date > today ? ` 还有 ${fmtN(i.days)} 天` : '');
+  const parts = [a.show && '现场', a.memorial && '纪念日', !a.show && !a.free && (a.entries || []).some(id => ids.has(id)) && '手记'].filter(Boolean);
+  const more = parts.length ? `（${parts.join(' · ')}）` : '';
   return `<button type="button" class="tl-ev${a.free ? ' free' : ''}" data-ann="${a.id}" aria-current="${a.id === sel}"${isPhone() ? ` aria-expanded="${state.dline === a.id}"` : ''}${inks.get(dayGroupOf(a)) || ''}>${a.free ? '<span aria-label="手记">✎ </span>' : ''}${a.free ? `<span class="tl-t">${esc(a.title)}</span>` : titleHTML(a)}${more ? `<i>${more}</i>` : ''}</button>${state.dline === a.id && isPhone() ? openLineHTML(a) : ''}`;
 }
 function tlDayHTML(day, items, sel, inks, ids) {
-  return `<li class="tl-day"><button type="button" class="tl-date" data-sayday="${day}" title="给这天补一句" aria-label="${fmtFull(day)}，给这天补一句">${day > todayKey() && day.slice(0, 4) !== todayKey().slice(0, 4) ? day : day.slice(5)}</button>${items.map(a => tlLineHTML(a, sel, inks, ids)).join('')}</li>`;
+  return `<li class="tl-day"><button type="button" class="tl-date" data-sayday="${day}" title="给这天补一句" aria-label="${fmtFull(day)}，给这天补一句">${day.slice(5)}</button>${items.map(a => tlLineHTML(a, sel, inks, ids)).join('')}</li>`;
 }
 // 手机：点一条，内容就在它下面展开（v1.0），不换页。最后有“收起”，回到这一条
 function openLineHTML(a) {
@@ -1257,8 +1255,8 @@ async function saveSay() {
   if (!ok) return null;
   setSay({ text: state.say.text.trim() === title ? '' : state.say.text, date: '', id: '', book: null });
   showInAxis(a);
-  state.dsel = a.id;
-  if (date > today) { state.dfuture = true; toast('已记下，在最上面的“以后”里', 4000); }
+  if (date > today) toast('已记下。以后的日子在“今日”的倒数日里', 4000);
+  else state.dsel = a.id;
   return state.days.find(x => x.id === a.id);
 }
 async function submitSay() {
@@ -1390,17 +1388,6 @@ function annDetailHTML(a) {
     ${c ? c.marks : sinceHTML(a)}
   </article>`;
 }
-// 时间轴最上面的“以后”（v1.2.1）：还没到的日子和演出，加上每年重复的下一次；近的在前，平时只放 3 个
-function futureHTML(pass, sel, inks, ids) {
-  const today = todayKey();
-  const list = allDays().filter(pass).map(a => ({ a, i: dayInfo(a, today) })).filter(x => x.i.mode !== 'since' && x.i.days > 0).sort((x, y) => x.i.days - y.i.days);
-  if (!list.length) return '';
-  const shown = state.dfuture ? list : list.slice(0, 3);
-  return `<h3 class="tl-year tl-future">以后</h3><ol class="tl">${shown.map(({ a, i }) => i.mode === 'until' ? tlDayHTML(a.date, [a], sel, inks, ids)
-    // 每年重复的：本身在过去的那一年里，这里只提醒下一次，点了跳过去看
-    : `<li class="tl-day"><span class="tl-date">${i.target.slice(0, 4) === today.slice(0, 4) ? i.target.slice(5) : i.target}</span><button type="button" class="tl-ev" data-goann="${a.id}"${inks.get(dayGroupOf(a)) || ''}>${titleHTML(a)}<i>（${nthLabel(a, i.nth)}） 还有 ${fmtN(i.days)} 天</i></button></li>`).join('')}</ol>
-    ${list.length > 3 ? `<p class="tl-tools"><button type="button" class="link-btn" id="more-future">${state.dfuture ? '只看最近 3 个' : `还有 ${list.length - 3} 个`}</button></p>` : ''}`;
-}
 function renderDList() {
   const groups = dayGroups(), inks = catInks();
   state.dgroups = state.dgroups.filter(g => groups.includes(g));
@@ -1433,8 +1420,7 @@ function renderDList() {
     if (day.slice(0, 4) !== year) { year = day.slice(0, 4); rows += `${rows ? '</ol>' : ''}<h3 class="tl-year">${year}</h3><ol class="tl">`; }
     rows += tlDayHTML(day, items, selId, inks, ids);
   }
-  const future = years ? '' : futureHTML(pass, selId, inks, ids);
-  rows = years ? rows : rows ? future + rows + '</ol>' : future || `<div class="empty"><p>${name ? '没有符合的记录。' : '还没有记下任何事。写一句今天发生了什么吧。'}</p></div>`;
+  rows = years ? rows : rows ? rows + '</ol>' : `<div class="empty"><p>${name ? '没有符合的记录。' : '还没有记下任何事。写一句今天发生了什么吧。'}</p></div>`;
   const listHTML = `<div class="d-list">${legend}${rows}</div>`;
   $('#timeline').innerHTML = phone ? listHTML : `<div class="d-split">${listHTML}<div class="d-side">${sel ? detail(sel) : ''}</div></div>`;
 }
@@ -1685,9 +1671,8 @@ function goAnn(id) {
   const a = annById(id);
   if (!a) return;
   state.section = 'days'; state.dview = 'list'; state.dyears = 0; state.dsel = id;
-  const inList = isPhone();   // 手机：在列表里原地展开
-  state.dopen = false; state.dline = inList ? id : null; state.dscroll = 0;
-  if (a.date > todayKey()) state.dfuture = true;
+  const inList = isPhone() && a.date <= todayKey();   // 手机：过去的在列表里原地展开，以后的日子不在列表里，单独一页
+  state.dopen = isPhone() && !inList; state.dline = inList ? id : null; state.dscroll = 0;
   showInAxis(a);
   state.readFrom = null;
   state.dAllMarks = false;
@@ -1817,7 +1802,7 @@ async function saveAnn() {
   if (i >= 0) state.days[i] = a; else state.days.push(a);
   if (ed.fromSay) setSay({ text: '', date: '', id: '', book: null });   // 从“记一句”点“更多”进来的：存好了才清空
   closeAnnEditor();
-  if (state.dview === 'list') { state.dsel = a.id; if (a.date > todayKey()) state.dfuture = true; showInAxis(a); }
+  if (state.dview === 'list') { state.dsel = a.id; showInAxis(a); }
   render();
   toast(ed.isNew ? '已保存' : '已更新');
   return a;
@@ -4066,7 +4051,6 @@ document.addEventListener('click', async ev => {
   if (t.id === 'add-dcat') return catDialog('');
   if (t.matches('[data-catitem]')) return catDialog(t.dataset.catitem);
   if (t.id === 'axis-notes') { state.axisNotes = !state.axisNotes; writePref('axisNotes', state.axisNotes); render(); return; }
-  if (t.id === 'more-future') { state.dfuture = !state.dfuture; renderMain(); return; }
   if (t.matches('[data-dyears]')) { Object.assign(state, { dyears: +t.dataset.dyears, dline: null }); if (state.dyears) state.anchor = todayKey(); render(); scrollTop(); return; }
   if (t.matches('[data-linecat]')) {
     const a = state.days.find(x => x.id === t.dataset.id), g = t.dataset.linecat;
