@@ -6,6 +6,7 @@
      photos 桶  → 照片，路径 “用户ID/照片ID.jpg”
      media 桶   → 录音，路径 “用户ID/文件ID”
    以后换存储，只改这一块。
+   还没发布的草稿不在这里，在本机：见下面的 Drafts（草稿箱）。
    ============================================================ */
 const Store = window.__TEST_STORE__ || (() => {
   const cfg = window.JOURNAL_CONFIG || {};
@@ -53,6 +54,8 @@ const Store = window.__TEST_STORE__ || (() => {
       }
       return out;
     },
+    // 只读一条；没有就是 null（发布草稿前，看云端有没有被别的设备改过）
+    async get(store, key) { const rows = check(await sb.from('records').select('data').eq('store', store).eq('id', key).limit(1)); return rows.length ? rows[0].data : null; },
     async put(store, obj) { check(await sb.from('records').upsert(row(store, obj), { onConflict: 'user_id,store,id' })); },
     async putMany(store, list) {
       for (let i = 0; i < list.length; i += 300) {
@@ -84,7 +87,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.16.0';
+const APP_VERSION = '0.17.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -195,7 +198,10 @@ function writePref(key, value) {
 const state = {
   entries: [], tags: [], notebooks: [],
   section: 'journal',          // journal | days（时间轴板块）| live（现场板块）
-  page: 'journal',             // journal | stats
+  page: 'journal',             // journal | stats | drafts（草稿箱）
+  drafts: [],                  // 草稿箱（本机的，v0.17）
+  loaded: false,               // 云端的数据读完了没有；没读完不能发布，也不能改设置
+  offline: false,              // 正显示着断网页面
   view: 'timeline',            // timeline | y3 | y5
   notebook: null, tagSel: [], query: '',   // tagSel：选中的标签（可以多选，要同时有这些标签）
   day: null,                   // 时间线里只看某一天
@@ -376,7 +382,8 @@ async function fileURL(kind, id) {
   const hit = state.urls.get(key);
   if (hit && hit.until > Date.now()) return hit.url;
   let url = '';
-  try { url = await (kind === 'p' ? Store.photoURL(id) : Store.mediaURL(id)); }
+  if (kind === 'p' && Drafts.local.has(id)) { try { url = await Drafts.getFile(id); } catch (err) { /* 再去云端找 */ } }   // 草稿里的照片：本机有就用本机的
+  if (!url) try { url = await (kind === 'p' ? Store.photoURL(id) : Store.mediaURL(id)); }
   catch (err) { console.warn('文件读取失败', key, err); }
   if (url) state.urls.set(key, { url, until: Date.now() + 20 * 3600 * 1000 });
   return url;
@@ -576,7 +583,8 @@ function renderSide() {
   if (document.activeElement !== ls) ls.value = state.lquery;
 
   $('#views').innerHTML = VIEWS.map(v =>
-    `<li><button type="button" data-view="${v.id}" aria-current="${state.page === 'journal' && state.view === v.id}"><span>${v.label}</span></button></li>`).join('');
+    `<li><button type="button" data-view="${v.id}" aria-current="${state.page === 'journal' && state.view === v.id}"><span>${v.label}</span></button></li>`).join('')
+    + `<li><button type="button" data-page="drafts" aria-current="${state.page === 'drafts'}"><span>草稿箱</span>${state.drafts.length ? `<span class="n">${state.drafts.length}</span>` : ''}</button></li>`;
 
   // 日记本
   const nbCount = new Map();
@@ -695,10 +703,11 @@ const setTitle = (title, sub) => { $('#view-title').innerHTML = `${esc(title)}${
 
 function renderTimeline(list) {
   const tl = $('#timeline');
+  $('#banner-slot').innerHTML = draftBar();
   if (state.day) {
     const [y, m, d] = state.day.split('-').map(Number);
     setTitle(`${m}月${d}日`, `${y} · ${contextLabel()} · ${list.length} 篇`);
-    $('#banner-slot').innerHTML = `<span class="filter-chip">只看这一天<button type="button" id="clear-day" aria-label="显示全部日记">×</button></span>`;
+    $('#banner-slot').innerHTML += `<span class="filter-chip">只看这一天<button type="button" id="clear-day" aria-label="显示全部日记">×</button></span>`;
   } else {
     setTitle(contextLabel(), `时间线 · ${list.length} 篇`);
   }
@@ -2253,6 +2262,7 @@ function renderMain() {
   if (live) { renderLive(); return hydrate($('#timeline')); }   // 海报
   if (!journal) { renderDays(); return hydrate($('#timeline')); }
   if (state.page === 'stats') return renderStatsPage();
+  if (state.page === 'drafts') return renderDraftsPage();
   if (reading) return renderReader();
   $('#banner-slot').innerHTML = '';
   const list = filtered();
@@ -2369,13 +2379,17 @@ function newEntry(date) {
     createdAt: new Date().toISOString(), updatedAt: null,
   };
 }
-// fromReader：从阅读页点“编辑”进来的，完成后回到阅读页
-function openEditor(entry, isNew, fromReader = false) {
+// fromReader：从阅读页点“编辑”进来的，完成后回到阅读页。draft：从草稿箱打开的
+function openEditor(entry, isNew, fromReader = false, draft = null) {
   closeMPanel();
   if (!fromReader) state.reading = null;
   const anns = state.days.filter(a => (a.entries || []).includes(entry.id)).map(a => a.id);
   const shows = state.shows.filter(s => s.entries.includes(entry.id)).map(s => s.id);
-  state.editing = { e: JSON.parse(JSON.stringify(entry)), isNew, fromReader, added: [], removed: [], addedMedia: [], removedMedia: [], hash: null, sug: [], anns, annsOrig: [...anns], shows };
+  state.editing = { e: JSON.parse(JSON.stringify(entry)), isNew, fromReader, added: [], removed: [], addedMedia: [], removedMedia: [], hash: null, sug: [], anns, annsOrig: [...anns], shows, showsOrig: [...shows],
+    local: [], pending: [], base: entry.updatedAt || null, attempts: [], draft };   // 草稿用：本机有的照片、还没上传的照片、改的是云端哪一版、发过哪几次
+  if (draft) for (const k of ['added', 'removed', 'addedMedia', 'removedMedia', 'anns', 'annsOrig', 'shows', 'showsOrig', 'local', 'pending', 'base', 'attempts']) state.editing[k] = JSON.parse(JSON.stringify(draft[k]));
+  state.editing.first = state.editing.saved = edKey(state.editing);
+  state.editing.unlock = holdLock(entry.id);
   renderEditor();
   $('#editor').hidden = false;
   (isNew || fromReader ? $('#ed-body') : $('#ed-title')).focus({ preventScroll: true });
@@ -2383,7 +2397,7 @@ function openEditor(entry, isNew, fromReader = false) {
   autosize();
 }
 function renderEditor() {
-  const { e, isNew } = state.editing;
+  const { e, isNew, draft } = state.editing;
   const nbOptions = sortedNotebooks().map(n => `<option value="${n.id}" ${n.id === e.notebookId ? 'selected' : ''}>${esc(n.name)}</option>`).join('');
   $('#editor').innerHTML = `
   <div class="sheet" role="dialog" aria-modal="true" aria-label="${isNew ? '写日记' : '编辑日记'}">
@@ -2395,8 +2409,9 @@ function renderEditor() {
         <select id="ed-notebook" class="nb-select">${nbOptions}</select>
       </div>
       <div class="bar-actions">
-        ${isNew ? '' : '<button type="button" class="text-btn danger" id="ed-del">删除</button>'}
-        <button type="button" class="btn" id="ed-done" title="Esc 或 ⌘↵">完成</button>
+        ${draft ? '<button type="button" class="text-btn danger" id="ed-drop">删除草稿</button>' : isNew ? '' : '<button type="button" class="text-btn danger" id="ed-del">删除</button>'}
+        <button type="button" class="btn ghost" id="ed-draft" title="先存在这台设备的草稿箱里，不发布">存草稿</button>
+        <button type="button" class="btn" id="ed-done" title="${draft ? '⌘↵' : 'Esc 或 ⌘↵'}">${draft ? '发布' : '完成'}</button>
       </div>
       <div class="fmt-bar" role="toolbar" aria-label="正文格式">
       <button type="button" data-fmt="**" title="粗体（⌘B）" aria-label="粗体"><b>B</b></button>
@@ -2443,7 +2458,7 @@ function renderEditor() {
       <input type="file" id="ed-audio-file" accept="audio/*,.m4a,.mp3,.wav,.aac,.caf" multiple hidden>
     </div>
 
-    <div class="sheet-foot"><span id="ed-words"></span><span>${e.updatedAt ? '上次修改 ' + fmtEdited(e.updatedAt) : '关闭时自动保存'}</span></div>
+    <div class="sheet-foot"><span id="ed-words"></span><span id="ed-saved">${e.updatedAt ? '上次修改 ' + fmtEdited(e.updatedAt) : draft ? '关闭时存回草稿箱' : '关闭时自动保存'}</span></div>
   </div>`;
   renderEdPhotos(); renderEdAudios(); renderEdLinks(); renderEdAnns(); renderEdShows(); updateWords();
 }
@@ -2628,14 +2643,20 @@ function insertHashtag(name) {
 }
 
 // 正文里的标签名 → 标签 id；还没有的标签会新建（一次性存进数据库）
+const freshTags = new Map();   // 新建过、但可能没收到回音的标签：重试时用同一个 id，不会建出两个
 async function ensureTags(names) {
   const fresh = [];
   for (const name of names) {
     if (!tagByName(name) && !fresh.some(t => t.name.toLowerCase() === name.toLowerCase())) {
-      fresh.push({ id: uid(), name, createdAt: new Date().toISOString() });
+      const k = name.toLowerCase();
+      if (!freshTags.has(k)) freshTags.set(k, { id: uid(), name, createdAt: new Date().toISOString() });
+      fresh.push(freshTags.get(k));
     }
   }
-  if (fresh.length) { await Store.putMany('tags', fresh); state.tags.push(...fresh); }
+  if (fresh.length) {
+    await Store.putMany('tags', fresh);
+    fresh.forEach(t => { freshTags.delete(t.name.toLowerCase()); if (!tagByName(t.name)) state.tags.push(t); });
+  }
   return names.map(n => tagByName(n).id);
 }
 
@@ -2646,7 +2667,14 @@ async function addPhotos(files) {
     try {
       const data = await compressImage(files[i]);
       const id = uid();
-      await Store.putPhoto(id, data);
+      let local = true;
+      try { await Drafts.putFile(id, data); ed.local.push(id); } catch (err) { local = false; }   // 先在本机留一份
+      try { if (isOffline()) throw new Error('network'); await inTime(Store.putPhoto(id, data), 30000); }
+      catch (err) {
+        if (!local) throw err;
+        ed.pending.push(id);
+        toast('网络不好，照片先存在本机，发布时再上传', 4000);
+      }
       state.urls.set('p:' + id, { url: data, until: Date.now() + 3600 * 1000 });
       ed.e.photos.push(id);
       ed.added.push(id);
@@ -2658,6 +2686,7 @@ async function addPhotos(files) {
 }
 async function addAudios(files) {
   const ed = state.editing;
+  if (isOffline()) { toast('录音文件比较大，要联网才能加。可以先存草稿，联网后再点开加上。', 5000); return; }
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
     if (file.size > MAX_AUDIO) { toast(`“${file.name}”有 ${fmtSize(file.size)}，超过 50MB 的上限`, 5000); continue; }
@@ -2679,59 +2708,429 @@ async function addAudios(files) {
 const isEmptyEntry = e => !e.title && !e.body.trim() && !e.photos.length && !e.audios.length && !e.links.length;
 async function quietly(fn) { try { await fn(); } catch (err) { console.warn(err); } }
 
+function edBusy() {
+  const busy = !!$('#ed-add-menu') && $('#ed-add-menu').classList.contains('busy');
+  if (busy) toast('还在上传文件或读取链接，请等一下再点');
+  return busy;
+}
+// 点“完成”：先存一份在本机，再发到云端。发不出去就留在草稿箱里，联网后自动发
 async function saveEditor() {
   const ed = state.editing;
-  if (!ed) return;
-  if ($('#ed-add-menu') && $('#ed-add-menu').classList.contains('busy')) { toast("还在上传文件或读取链接，请等一下再点“完成”"); return; }
+  if (!ed || ed.closing || edBusy()) return;
   const e = ed.e;
   e.title = e.title.trim();
   if (ed.isNew && isEmptyEntry(e)) {
-    for (const p of ed.added) await quietly(() => Store.delPhoto(p));
-    for (const m of ed.addedMedia) await quietly(() => Store.delMedia(m));
+    ed.closing = true;
+    await quietly(() => dropDraft(makeDraft(ed, 'draft')));
     closeEditor();
+    render();
     return;
   }
-  // 标签以正文里的 #标签 为准
-  try { e.tags = await ensureTags(tagsInText(e.body)); }
-  catch (err) { toast('没能保存，可能是网络断了。内容还在编辑页里，联网后再点“完成”。', 6000); return; }
-  const original = state.entries.find(x => x.id === e.id);
-  const changed = !original || JSON.stringify({ ...original, updatedAt: null }) !== JSON.stringify({ ...e, updatedAt: null });
-  if (changed) {
-    const prev = e.updatedAt;
-    e.updatedAt = new Date().toISOString();
-    try { await Store.put('entries', e); }
-    catch (err) {
-      e.updatedAt = prev;
-      toast('没能保存，可能是网络断了。内容还在编辑页里，联网后再点“完成”。', 6000);
-      return;
-    }
-    for (const p of ed.removed) { await quietly(() => Store.delPhoto(p)); state.urls.delete('p:' + p); }
-    for (const m of ed.removedMedia) { await quietly(() => Store.delMedia(m)); state.urls.delete('m:' + m); }
-    const i = state.entries.findIndex(x => x.id === e.id);
-    if (i >= 0) state.entries[i] = e; else state.entries.push(e);
+  if (!ed.draft && edKey(ed) === ed.first) {   // 什么都没改
+    ed.closing = true;
+    if (ed.kept) await quietly(() => Drafts.del({ id: e.id, local: [] }));
+    closeEditor();
+    render();
+    return;
   }
-  if (!await saveEntryAnns(ed)) { toast('日记已保存，但关联的时间轴没能保存，可能是网络断了。联网后再点“完成”。', 6000); return; }
-  if (!await saveEntryShows(ed)) { toast('日记已保存，但关联的现场没能保存，可能是网络断了。联网后再点“完成”。', 6000); return; }
+  lockEditor(true);
+  const d = makeDraft(ed, 'queued');
+  let kept = true;
+  try { await Drafts.put(d); } catch (err) { kept = false; console.warn('没能存在本机', err); }
+  const r = isOffline() ? 'fail' : await publishDraft(d);
+  if (r !== 'ok' && !kept) {   // 本机和云端都没存上：编辑页不能关
+    Object.assign(ed, { pending: d.pending, attempts: d.attempts, base: d.base });
+    lockEditor(false);
+    if (r !== 'conflict') { toast('没能保存，可能是网络断了。内容还在编辑页里，联网后再点“完成”。', 6000); return; }
+    await resolveConflict(d);
+    if (state.entries.some(x => x.id === d.id && x.updatedAt === d.base)) { closeEditor(); render(); }
+    return;
+  }
+  await refreshDrafts();
   closeEditor();
   render();             // 从阅读页进来的，会回到这篇的阅读页
-  if (ed.isNew) toast('已保存');
+  if (r === 'conflict') return resolveConflict(d);
+  if (r !== 'ok') toast(failText(d), 6000);
+  else if (ed.isNew || ed.draft) toast(ed.draft ? '已发布' : '已保存');
 }
 function closeEditor() {
   const id = state.editing && state.editing.e.id;
+  if (state.editing) state.editing.unlock();
   state.editing = null;
   $('#editor').hidden = true;
   $('#editor').innerHTML = '';
   const card = id && document.querySelector(`.entry[data-id="${id}"]`);
   if (card) card.focus({ preventScroll: true });
+  if (!state.offline) return;
+  if (state.loaded) finishBoot(); else if (state.reconnect) location.reload(); else renderOffline();   // 写的时候连上网了
 }
 async function deleteEntry(id) {
   const e = state.entries.find(x => x.id === id) || (state.editing && state.editing.e);
-  await Store.del('entries', id);
+  await inTime(Store.del('entries', id));
   const photos = [...(e.photos || []), ...(state.editing ? state.editing.added : [])];
   const media = [...(e.audios || []).map(a => a.id), ...(state.editing ? state.editing.addedMedia : [])];
   for (const p of photos) { await quietly(() => Store.delPhoto(p)); state.urls.delete('p:' + p); }
   for (const m of media) { await quietly(() => Store.delMedia(m)); state.urls.delete('m:' + m); }
   state.entries = state.entries.filter(x => x.id !== id);
+  const local = [...((state.drafts.find(d => d.id === id) || {}).local || []), ...(state.editing ? state.editing.local : [])];
+  await quietly(() => Drafts.del({ id, local }));   // 这篇的草稿也不留
+  state.drafts = state.drafts.filter(d => d.id !== id);
+}
+
+/* ---------- 草稿箱（v0.17，只有手记） ----------
+   草稿存在这台设备的浏览器里（IndexedDB），不在云端，也不在自动备份里。Drafts 是唯一碰它的地方。
+     drafts：一篇草稿一条，id 就是日记的 id；files：断网时加的照片（压缩好的），发布时再上传。
+   草稿的 state：auto 正在写、随时自动存的 / draft 自己存的，点“发布”才发 / queued 点过“完成”，联网后自动发 / conflict 云端也改过，要选一份。
+   只有云端确认存好了，才会删掉本机的草稿。 */
+const Drafts = (() => {
+  let user = null, opening = null;
+  const local = new Set();   // 本机有存的照片 id
+  const open = () => opening = opening || new Promise((resolve, reject) => {
+    const r = indexedDB.open('a-tape', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('drafts', { keyPath: 'id' }); r.result.createObjectStore('files', { keyPath: 'id' }); };
+    r.onsuccess = () => {
+      r.result.onclose = () => { opening = null; };
+      r.result.onversionchange = () => { r.result.close(); opening = null; };
+      resolve(r.result);
+    };
+    r.onerror = () => { opening = null; reject(r.error); };
+  });
+  async function run(mode, fn, again = true) {
+    try {
+      const db = await open();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(['drafts', 'files'], mode);
+        const req = fn(tx.objectStore('drafts'), tx.objectStore('files'));
+        tx.oncomplete = () => resolve(req && req.result);
+        tx.onabort = tx.onerror = () => reject(tx.error || new Error('没能写进本机'));
+      });
+    } catch (err) {
+      if (!again || err.name !== 'InvalidStateError') throw err;   // 连接被系统断开（iPhone 切后台会这样）：重连一次
+      opening = null;
+      return run(mode, fn, false);
+    }
+  }
+  return {
+    local,
+    setUser(id) { user = id; },
+    async all() {
+      const list = (await run('readonly', d => d.getAll())).filter(d => d.user === user).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+      list.forEach(d => d.local.forEach(p => local.add(p)));
+      return list;
+    },
+    get: id => run('readonly', d => d.get(id)),
+    put: d => run('readwrite', s => s.put({ ...d, user })),
+    del: d => run('readwrite', (s, f) => { s.delete(d.id); d.local.forEach(p => f.delete(p)); }),
+    putFile: async (id, data) => { await run('readwrite', (s, f) => f.put({ id, data })); local.add(id); },
+    getFile: async id => ((await run('readonly', (s, f) => f.get(id))) || {}).data || null,
+    delFile: id => run('readwrite', (s, f) => f.delete(id)),
+  };
+})();
+const isOffline = () => !state.loaded || navigator.onLine === false;
+const inTime = (p, ms = 15000) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('network timeout')), ms); })]).finally(() => clearTimeout(t)); };
+const isNetError = err => /fetch|network|load failed|timeout|connection/i.test((err && err.message) || '');
+
+/* 正在编辑的那篇挂一个“锁”：别的窗口就不会同时打开它，也不会把它发出去。窗口关掉或崩溃时浏览器会自动解开 */
+function holdLock(id) {
+  if (!navigator.locks) return () => {};
+  let done; const until = new Promise(r => { done = r; });
+  navigator.locks.request('edit:' + id, { ifAvailable: true }, lock => lock && until).catch(() => {});
+  return done;
+}
+async function lockedDrafts() {
+  if (!navigator.locks) return new Set();
+  return new Set((await navigator.locks.query()).held.map(l => l.name));
+}
+async function refreshDrafts() {
+  try { state.drafts = await Drafts.all(); } catch (err) { console.warn('读不到草稿箱', err); }
+}
+
+/* ----- 边写边存 ----- */
+const edKey = ed => JSON.stringify([ed.e, ed.anns, ed.shows, ed.pending]);
+function makeDraft(ed, st) {
+  const { e, isNew, anns, annsOrig, shows, showsOrig, added, removed, addedMedia, removedMedia, local, pending, base, attempts } = ed;
+  return JSON.parse(JSON.stringify({ id: e.id, e, isNew, anns, annsOrig, shows, showsOrig, added, removed, addedMedia, removedMedia, local, pending, base, attempts, state: st, savedAt: new Date().toISOString() }));
+}
+async function autosaveDraft() {
+  const ed = state.editing;
+  if (!ed || ed.closing) return;
+  const key = edKey(ed);
+  if (key === ed.saved) return;
+  ed.saved = key;
+  if (!ed.draft && (key === ed.first || (ed.isNew && isEmptyEntry(ed.e)))) {   // 又改回原样了：不用留草稿
+    if (ed.kept) { ed.kept = false; await quietly(() => Drafts.del({ id: ed.e.id, local: [] })); }
+    return;
+  }
+  ed.kept = true;
+  let ok = true;
+  try { await Drafts.put(makeDraft(ed, ed.draft ? 'draft' : 'auto')); }
+  catch (err) { ok = false; ed.saved = null; console.warn('草稿没能存进本机', err); }
+  const hint = $('#ed-saved');
+  if (hint && state.editing === ed) hint.textContent = ok ? `已存在本机 ${localISO(new Date()).slice(11)}` : '没能存在本机，请尽快点“完成”';
+}
+setInterval(autosaveDraft, 1000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) autosaveDraft(); });
+window.addEventListener('pagehide', autosaveDraft);
+
+// 收起编辑页（存进本机之后）。lock：保存时整页不能再改，免得漏掉后面打的字
+function lockEditor(on) {
+  const ed = state.editing, sheet = $('#editor .sheet');
+  ed.closing = on;
+  sheet.inert = on;
+  $('#ed-done').textContent = on ? '正在保存……' : ed.draft ? '发布' : '完成';
+}
+async function storeDraft() {
+  const ed = state.editing;
+  if (!ed || ed.closing) return;
+  if (edBusy()) return;
+  ed.e.title = ed.e.title.trim();
+  if (ed.isNew && isEmptyEntry(ed.e)) return saveEditor();   // 什么都没写：不留
+  if (!ed.draft && edKey(ed) === ed.first) { closeEditor(); render(); return; }
+  lockEditor(true);
+  try { await Drafts.put(makeDraft(ed, 'draft')); }
+  catch (err) { lockEditor(false); toast('没能存进草稿箱：这个浏览器不让网站存东西（比如无痕模式）。内容还在编辑页里。', 6000); return; }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // 请浏览器不要自动清掉
+  await refreshDrafts();
+  closeEditor();
+  render();
+  toast('已存进草稿箱');
+}
+// 点纸外面、按 Esc：草稿还是存回草稿箱，不会不小心发出去
+function leaveEditor() {
+  const d = state.editing.draft;
+  return d && d.state !== 'queued' ? storeDraft() : saveEditor();
+}
+
+/* ----- 发布 ----- */
+const publishing = new Set();
+function draftConflict(d, cloud) {
+  if (!cloud) return !d.isNew;                                  // 在别的设备上删掉了
+  const at = cloud.updatedAt || null;
+  return at !== (d.base || null) && !d.attempts.includes(at);   // attempts：自己发过、但没收到回音的，不算别人改的
+}
+// 关联只补上这篇草稿改动的部分，不动别处后来加的
+const mergeLinks = (cur, orig, now) => [...cur.filter(i => now.includes(i) || !orig.includes(i)), ...now.filter(i => !orig.includes(i) && !cur.includes(i))];
+
+// 返回 'ok' | 'fail' | 'conflict' | 'busy'。每一步做完都记进草稿，中途断网可以接着来
+async function publishDraft(d, force = false) {
+  if (publishing.has(d.id)) return 'busy';
+  publishing.add(d.id);
+  const keep = () => quietly(() => Drafts.put(d));
+  try {
+    delete d.error;
+    if (!force && draftConflict(d, await inTime(Store.get('entries', d.id)))) { d.state = 'conflict'; await keep(); return 'conflict'; }
+    for (const p of [...d.pending]) {
+      const data = await Drafts.getFile(p);
+      if (!data) throw new Error('有一张照片在这台设备上找不到了，请点开草稿把它去掉或重新添加');
+      await inTime(Store.putPhoto(p, data), 60000);
+      d.pending = d.pending.filter(x => x !== p);
+      await keep();
+    }
+    const e = d.e;
+    if (!nbById(e.notebookId)) e.notebookId = defaultNotebookId();
+    e.tags = await inTime(ensureTags(tagsInText(e.body)));   // 标签以正文里的 #标签 为准
+    const i = state.entries.findIndex(x => x.id === e.id);
+    const changed = force || i < 0 || JSON.stringify({ ...state.entries[i], updatedAt: null }) !== JSON.stringify({ ...e, updatedAt: null });
+    if (changed) {
+      e.updatedAt = new Date().toISOString();
+      d.attempts.push(e.updatedAt);
+      await keep();
+      await inTime(Store.put('entries', e));
+      d.base = e.updatedAt;
+      if (i >= 0) state.entries[i] = e; else state.entries.push(e);
+      for (const p of d.removed) { await quietly(() => inTime(Store.delPhoto(p))); state.urls.delete('p:' + p); }
+      for (const m of d.removedMedia) { await quietly(() => inTime(Store.delMedia(m))); state.urls.delete('m:' + m); }
+    }
+    const linked = { e,
+      anns: mergeLinks(state.days.filter(a => (a.entries || []).includes(e.id)).map(a => a.id), d.annsOrig, d.anns),
+      shows: mergeLinks(state.shows.filter(s => s.entries.includes(e.id)).map(s => s.id), d.showsOrig, d.shows) };
+    if (!await inTime(saveEntryAnns(linked)) || !await inTime(saveEntryShows(linked))) throw new Error('network');
+    await quietly(() => Drafts.del(d));
+    state.drafts = state.drafts.filter(x => x.id !== d.id);
+    return 'ok';
+  } catch (err) {
+    console.warn('草稿没能发布', err);
+    d.error = isNetError(err) ? '' : (err.message || '');
+    await keep();
+    return 'fail';
+  } finally { publishing.delete(d.id); }
+}
+const failText = d => d.error ? `没能发布：${d.error}。草稿还在草稿箱里。` : '现在连不上网，已存进草稿箱，联网后会自动发布。';
+
+// 点草稿箱里的“发布”
+async function publishFromBox(id) {
+  const d = state.drafts.find(x => x.id === id);
+  if (!d || publishing.has(id)) return;
+  if ((await lockedDrafts()).has('edit:' + id)) { toast('这篇正在另一个窗口里编辑'); return; }
+  if (d.state === 'conflict' && !isOffline()) return resolveConflict(d);
+  d.state = 'queued';
+  await quietly(() => Drafts.put(d));
+  let r = 'fail';
+  if (!isOffline()) { toast('正在发布……', 60000); r = await publishDraft(d); }
+  await refreshDrafts();
+  renderDraftViews();
+  if (r === 'conflict') { $('#toast').hidden = true; return resolveConflict(d); }
+  if (r !== 'busy') toast(r === 'ok' ? '已发布' : failText(d), r === 'ok' ? 2200 : 6000);
+}
+// 联网后自动发布点过“完成”的草稿
+let flushing = false;
+async function flushDrafts() {
+  if (flushing || isOffline()) return;
+  flushing = true;
+  let ok = 0, clash = 0;
+  const work = async () => {
+    const all = await Drafts.all(), locked = await lockedDrafts();
+    for (const d of all) {
+      if (d.state !== 'queued' || locked.has('edit:' + d.id) || (state.editing && state.editing.e.id === d.id)) continue;
+      const r = await publishDraft(d);
+      if (r === 'ok') ok++;
+      else if (r === 'conflict') clash++;
+      else if (r === 'fail' && !d.error) break;   // 又没网了，下次再试
+    }
+  };
+  try {
+    if (navigator.locks) await navigator.locks.request('a-tape-flush', { ifAvailable: true }, lock => lock && work());
+    else await work();
+  } catch (err) { console.warn(err); } finally { flushing = false; }
+  if (!ok && !clash) return;
+  await refreshDrafts();
+  renderDraftViews();
+  toast((ok ? `已发布 ${ok} 篇草稿` : '') + (ok && clash ? '；' : '') + (clash ? `有 ${clash} 篇在别的设备上也改过，请到草稿箱里选留哪一份` : ''), clash ? 6000 : 3000);
+}
+window.addEventListener('online', () => {
+  if (!state.offline) return void flushDrafts();
+  if (state.editing) state.reconnect = true; else location.reload();   // 正在写：写完关掉再重新连接
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flushDrafts(); });
+setInterval(() => { if (state.drafts.some(d => d.state === 'queued')) flushDrafts(); }, 60000);
+
+// 删掉草稿；草稿里新传的照片、录音如果没有被云端的日记用到，也一起删
+async function dropDraft(d) {
+  await Drafts.del(d);
+  state.drafts = state.drafts.filter(x => x.id !== d.id);
+  if (isOffline()) return;
+  quietly(async () => {
+    const cloud = d.attempts.length ? await Store.get('entries', d.id) : state.entries.find(x => x.id === d.id);   // 查不到就会报错，不删
+    const used = new Set(cloud ? [...(cloud.photos || []), ...(cloud.audios || []).map(a => a.id)] : []);
+    for (const p of d.added) if (!used.has(p) && !d.pending.includes(p)) await Store.delPhoto(p);
+    for (const m of d.addedMedia) if (!used.has(m)) await Store.delMedia(m);
+  });
+}
+// 几个选项的小窗口：options [[值, 文字, 样式]]，按 Esc 返回 null
+function askChoice(message, options) {
+  return new Promise(resolve => {
+    const box = $('#confirm');
+    box.onclick = null;
+    box.innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="cf-msg">
+      <p id="cf-msg" class="pre">${esc(message)}</p>
+      <div class="row wrap">${options.map(([, label, cls], i) => `<button type="button" class="btn ${cls ?? 'ghost'}" data-choice="${i}">${esc(label)}</button>`).join('')}</div></div>`;
+    box.hidden = false;
+    const btns = [...box.querySelectorAll('[data-choice]')];
+    btns[btns.length - 1].focus();
+    const done = v => { box.hidden = true; box.innerHTML = ''; document.removeEventListener('keydown', onKey, true); resolve(v); };
+    const onKey = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); done(null); } };
+    document.addEventListener('keydown', onKey, true);
+    btns.forEach((b, i) => { b.onclick = () => done(options[i][0]); });
+  });
+}
+async function resolveConflict(d) {
+  let cloud;
+  try { cloud = await inTime(Store.get('entries', d.id)); } catch (err) { toast('现在连不上网，草稿还在草稿箱里。', 5000); return; }
+  const info = e => `${e.updatedAt ? fmtEdited(e.updatedAt) + ' 改的，' : ''}${countWords((e.title || '') + ' ' + (e.body || ''))} 字`;
+  const pick = cloud
+    ? await askChoice(`这篇手记在别的地方也改过，只能留一份：\n草稿：${fmtEdited(d.savedAt)} 存的，${countWords(d.e.title + ' ' + d.e.body)} 字\n云端：${info(cloud)}`, [['mine', '用草稿替换云端的'], ['cloud', '用云端的，删掉草稿'], [null, '先放着', '']])
+    : await askChoice('这篇手记已经在别的地方删掉了。要用草稿重新发布吗？', [['mine', '重新发布'], ['cloud', '删掉草稿'], [null, '先放着', '']]);
+  if (pick === 'mine') {
+    d.state = 'queued';
+    const r = await publishDraft(d, true);
+    toast(r === 'ok' ? '已发布' : failText(d), r === 'ok' ? 2200 : 6000);
+  } else if (pick === 'cloud') {
+    try { await dropDraft(d); } catch (err) { toast('没能删掉草稿，请再试一次'); return; }
+    const i = state.entries.findIndex(x => x.id === d.id);
+    if (cloud) { const e = { tags: [], photos: [], audios: [], links: [], title: '', body: '', ...cloud }; if (i >= 0) state.entries[i] = e; else state.entries.push(e); }
+    else if (i >= 0) state.entries.splice(i, 1);
+    if (!cloud && state.reading === d.id) state.reading = null;
+    toast('已删掉草稿');
+  }
+  await refreshDrafts();
+  renderDraftViews();
+}
+
+/* ----- 草稿箱页面 ----- */
+async function openDraft(id, fromReader = false) {
+  await refreshDrafts();
+  const d = state.drafts.find(x => x.id === id);
+  if (!d) { renderDraftViews(); toast('这篇草稿已经不在了'); return; }
+  if (publishing.has(id)) { toast('正在发布这篇，请等一下'); return; }
+  if ((await lockedDrafts()).has('edit:' + id)) { toast('这篇正在另一个窗口里编辑'); return; }
+  openEditor(d.e, d.isNew, fromReader, d);
+}
+const DRAFT_STATE = { queued: '联网后自动发布', conflict: '云端也改过，要选一份', auto: '没写完' };
+function draftsHTML() {
+  if (!state.drafts.length) return '<div class="empty"><p>草稿箱是空的。</p><p class="muted">写手记时点“存草稿”，就会放在这里。</p></div>';
+  return state.drafts.map(d => {
+    const e = d.e, text = plainText(e.body).trim(), files = [e.photos.length && `${e.photos.length} 张照片`, e.audios.length && `${e.audios.length} 段录音`].filter(Boolean).join('、');
+    const title = e.title || text.split('\n')[0] || '（没有文字）';
+    return `<article class="draft">
+      <button type="button" class="dr-open" data-draft="${d.id}">
+        <span class="dr-title">${esc(title)}</span>
+        ${e.title && text ? `<span class="dr-text">${esc(text.slice(0, 200))}</span>` : ''}
+        <span class="dr-meta">${shortDate(e.date.slice(0, 10))}${files ? ' · ' + files : ''} · ${DRAFT_STATE[d.state] || (d.isNew ? '还没发布' : '修改还没发布')}</span>
+        ${d.error ? `<span class="dr-meta dr-err">上次没发出去：${esc(d.error)}</span>` : ''}
+      </button>
+      <span class="dr-acts"><button type="button" class="text-btn danger" data-draftdel="${d.id}">删除</button><button type="button" class="btn ghost small" data-draftpub="${d.id}">发布</button></span>
+    </article>`;
+  }).join('');
+}
+const DRAFT_NOTE = '草稿只存在这台设备的浏览器里，发布之后才会到云端。';
+function renderDraftsPage() {
+  setTitle('草稿箱', `${state.drafts.length} 篇`);
+  $('#banner-slot').innerHTML = '';
+  $('#timeline').innerHTML = `<p class="muted dr-note">${DRAFT_NOTE}</p>${draftsHTML()}`;
+}
+// 时间线最上面的一行入口，有草稿才出现
+const draftBar = () => state.drafts.length ? `<button type="button" class="draft-bar" data-page="drafts">草稿箱 · ${state.drafts.length} 篇还没发布<span aria-hidden="true">→</span></button>` : '';
+// 后台更新了草稿：别打断正在做的事
+function renderDraftViews() {
+  if (state.offline) return renderOffline();
+  if (!state.loaded || state.editing || state.dEditing || state.editTags || state.mpanel || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  render();
+}
+
+/* ----- 断网时打开网站：只能写草稿的简单页面 ----- */
+function renderOffline() {
+  $('#offline').innerHTML = `<div class="off-inner">
+    <h1>一卷磁带</h1>
+    <p>现在连不上网，看不到以前的手记，但可以先写草稿。</p>
+    ${state.offlineWhy ? `<p class="muted">${esc(state.offlineWhy)}</p>` : ''}
+    <div class="off-acts"><button type="button" class="btn" id="off-new">写一篇草稿</button><button type="button" class="btn ghost" id="off-retry">重新连接</button></div>
+    <h2>草稿箱</h2><p class="muted dr-note">${DRAFT_NOTE}</p>${draftsHTML()}</div>`;
+}
+async function goOffline(why = '') {
+  const last = readPref('lastUser', null), cache = readPref('shell', {});
+  state.offline = true;
+  state.offlineWhy = why;
+  Drafts.setUser(last.id);
+  if (!state.notebooks.length) state.notebooks = cache.notebooks || [];
+  if (!state.tags.length) state.tags = cache.tags || [];
+  if (!state.prefs.defaultNotebook) state.prefs = { ...state.prefs, defaultNotebook: cache.defaultNotebook };
+  await refreshDrafts();
+  if (!state.offline) return;   // 等的时候已经连上了
+  renderOffline();
+  $('#loading').hidden = true;
+  $('#login').hidden = true;
+  $('#offline').hidden = false;
+}
+// 上次没点“完成”就关掉的（比如浏览器被系统关了）：放进草稿箱，并问要不要接着写。返回是否打开了编辑页
+async function recoverDrafts() {
+  const locked = await lockedDrafts();
+  const left = state.drafts.filter(d => d.state === 'auto' && !locked.has('edit:' + d.id));
+  if (!left.length) return false;
+  for (const d of left) { d.state = 'draft'; await quietly(() => Drafts.put(d)); }
+  render();
+  const go = await askChoice(`上次有 ${left.length} 篇手记没写完就关掉了，已经放进草稿箱。`, [[null, '以后再写'], ['go', '接着写', '']]);
+  if (go) await openDraft(left[0].id);
+  return !!go;
 }
 
 /* ---------- 日记本 ---------- */
@@ -3205,7 +3604,7 @@ document.addEventListener('click', async ev => {
     const id = t.dataset.openentry;
     state.readFrom = state.section === 'live' ? 'live' : 'days';
     if (state.reading) state.scrolls.journal = state.listScroll;      // 手记那边原来开着另一篇：之后回到列表的位置
-    else if (state.page === 'stats') state.scrolls.journal = 0;
+    else if (state.page !== 'journal') state.scrolls.journal = 0;
     state.section = 'journal'; state.page = 'journal'; state.reading = null;
     renderSide(); openReader(id); return;
   }
@@ -3228,7 +3627,7 @@ document.addEventListener('click', async ev => {
 
   // 阅读页
   if (t.id === 'rd-back') return closeReader();
-  if (t.id === 'rd-edit') { const e = state.entries.find(x => x.id === state.reading); if (e) openEditor(e, false, true); return; }
+  if (t.id === 'rd-edit') { const e = state.entries.find(x => x.id === state.reading); if (!e) return; if (state.drafts.some(d => d.id === e.id)) return openDraft(e.id, true); openEditor(e, false, true); return; }   // 有没发布的修改：接着改那一份
 
   // 板块 / 页面 / 手机面板
   if (t.matches('[data-section]') && isPhone()) return switchSection(t.dataset.section);
@@ -3307,6 +3706,8 @@ document.addEventListener('click', async ev => {
     state.entries = []; state.tags = []; state.notebooks = []; state.urls.clear();
     state.days = []; state.life = { key: 'life', birth: '', lifespan: 88 }; state.shows = [];
     $('#timeline').innerHTML = '';
+    state.loaded = false; state.drafts = [];   // 草稿还留在这台设备上，再登录就能看到
+    writePref('lastUser', null); writePref('shell', {});
     showLogin();
     return;
   }
@@ -3329,10 +3730,32 @@ document.addEventListener('click', async ev => {
   if (t.id === 'clear-filters') { state.notebook = null; state.tagSel = []; state.query = ''; state.day = null; $('#search').value = ''; render(); return; }
   if (t.classList.contains('entry')) return openReader(t.dataset.id);
 
+  // 草稿箱
+  if (t.matches('[data-draft]')) return openDraft(t.dataset.draft);
+  if (t.matches('[data-draftpub]')) return publishFromBox(t.dataset.draftpub);
+  if (t.matches('[data-draftdel]')) {
+    const d = state.drafts.find(x => x.id === t.dataset.draftdel);
+    if (!d || publishing.has(d.id) || !await askConfirm(d.isNew ? '删除这篇草稿？删除后无法恢复。' : '删除这份还没发布的修改？云端原来的手记不受影响。', '删除')) return;
+    try { await dropDraft(d); toast('已删除'); } catch (err) { toast('没能删除，请再试一次'); }
+    renderDraftViews();
+    return;
+  }
+  if (t.id === 'off-new') return openEditor(newEntry(), true);
+  if (t.id === 'off-retry') return location.reload();
+  if (t.id === 'load-offline') return goOffline();
+
   // 编辑器
   if (!state.editing) return;
   const ed = state.editing;
   if (t.id === 'ed-done') return saveEditor();
+  if (t.id === 'ed-draft') return storeDraft();
+  if (t.id === 'ed-drop') {
+    if (!await askConfirm(ed.isNew ? '删除这篇草稿？删除后无法恢复。' : '删除这份还没发布的修改？云端原来的手记不受影响。', '删除')) return;
+    ed.closing = true;
+    try { await dropDraft(makeDraft(ed, 'draft')); } catch (err) { ed.closing = false; toast('没能删除，请再试一次'); return; }
+    closeEditor(); render(); toast('已删除');
+    return;
+  }
   if (t.id === 'ed-add') return setAddMenu(t.getAttribute('aria-expanded') !== 'true');
   if (t.id === 'add-link') return showLinkForm(true);
   if (t.id === 'ed-link-cancel') return showLinkForm(false);
@@ -3346,7 +3769,9 @@ document.addEventListener('click', async ev => {
   if (t.matches('[data-fmt]')) return applyFormat(t.dataset.fmt);
   if (t.id === 'ed-del') {
     if (!await askConfirm('删除这篇日记？删除后无法恢复。', '删除')) return;
-    try { await deleteEntry(ed.e.id); } catch (err) { toast('没能删除，可能是网络断了，请稍后再试。', 5000); return; }
+    ed.closing = true;
+    try { await deleteEntry(ed.e.id); } catch (err) { ed.closing = false; toast('没能删除，可能是网络断了，请稍后再试。', 5000); return; }
+    ed.unlock();
     state.editing = null;
     state.reading = null;
     $('#editor').hidden = true;
@@ -3357,9 +3782,14 @@ document.addEventListener('click', async ev => {
   if (t.matches('[data-rmphoto]')) {
     const id = t.dataset.rmphoto;
     ed.e.photos = ed.e.photos.filter(p => p !== id);
-    if (ed.added.includes(id)) { ed.added = ed.added.filter(p => p !== id); await quietly(() => Store.delPhoto(id)); }
-    else ed.removed.push(id);
+    const waiting = ed.pending.includes(id);
+    if (ed.added.includes(id)) ed.added = ed.added.filter(p => p !== id); else ed.removed.push(id);
+    ed.pending = ed.pending.filter(p => p !== id);
     renderEdPhotos();
+    if (ed.removed.includes(id)) return;
+    await autosaveDraft();   // 先让草稿不再用它，再删文件
+    if (ed.local.includes(id)) { ed.local = ed.local.filter(p => p !== id); await quietly(() => Drafts.delFile(id)); }
+    if (!waiting) await quietly(() => Store.delPhoto(id));
     return;
   }
   if (t.matches('[data-rmaudio]')) {
@@ -3379,7 +3809,7 @@ document.addEventListener('click', async ev => {
 $('#editor').addEventListener('mousedown', ev => {
   if (ev.target.closest('#ed-tagsug, .fmt-bar, .tk-sug')) { ev.preventDefault(); return; }   // 点标签提示、格式按钮、名字提示时不让输入框失去焦点
   if (ev.target.id !== 'editor') return;
-  if (state.editing) saveEditor();
+  if (state.editing) leaveEditor();
   else if (state.dEditing) cancelAnnEditor();
   else if (state.editTags) closeTagEditor();
 });
@@ -3502,7 +3932,8 @@ document.addEventListener('keydown', ev => {
   }
   if (state.editing) {
     if (ev.key === 'Escape' && !$('#ed-link-form').hidden) { ev.preventDefault(); showLinkForm(false); return; }
-    if (ev.key === 'Escape' || (mod && ev.key === 'Enter')) { ev.preventDefault(); saveEditor(); return; }
+    if (ev.key === 'Escape') { ev.preventDefault(); leaveEditor(); return; }
+    if (mod && ev.key === 'Enter') { ev.preventDefault(); saveEditor(); return; }
     if (ev.target.id === 'ed-body' && mod && !ev.shiftKey && !ev.altKey && /^[biu]$/i.test(ev.key)) { ev.preventDefault(); applyFormat({ b: '**', i: '*', u: '++' }[ev.key.toLowerCase()]); return; }
     if (ev.target.id === 'ed-body' && ev.key === 'Tab' && !ev.isComposing && state.editing.hash && state.editing.sug.length) { ev.preventDefault(); insertHashtag(state.editing.sug[0]); return; }
     if ((ev.target.id === 'ed-link-url' || ev.target.id === 'ed-link-title') && ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); addLinkFromForm(); return; }
@@ -3546,19 +3977,41 @@ function showLogin(message) {
 }
 async function boot(session) {
   Store.setUser(session.user.id);
+  Drafts.setUser(session.user.id);
+  writePref('lastUser', { id: session.user.id });   // 断网打开时知道是谁的草稿
   $('#account-email').textContent = session.user.email || '';
   $('#app-version').textContent = '版本 v' + APP_VERSION;
   $('#login').hidden = true;
-  $('#loading').hidden = false;
+  if (!state.offline) showLoading();
   try { await loadAll(); }
   catch (err) {
-    $('#loading').textContent = '读取日记失败：' + (err.message || '网络问题') + '。请刷新页面重试。';
+    if (!state.offline) await goOffline(isNetError(err) ? '' : '读取失败：' + (err.message || '网络问题'));
     return;
   }
+  state.loaded = true;
+  if (!state.editing) finishBoot();   // 等不及先写起草稿来了：关掉编辑页时再进来
+}
+async function finishBoot() {
+  state.offline = false;
+  $('#offline').hidden = true;
   $('#loading').hidden = true;
+  writePref('shell', { notebooks: state.notebooks, tags: state.tags, defaultNotebook: state.prefs.defaultNotebook });   // 断网写草稿时，日记本和标签提示要用
   if (nbById(state.prefs.defaultNotebook)) state.notebook = state.prefs.defaultNotebook;   // 打开网站时先显示默认的日记本
+  await refreshDrafts();
   render();
-  showReminders();
+  if (!await recoverDrafts()) showReminders();
+  flushDrafts();
+}
+// 等了 6 秒还没好：给一个先写草稿的入口
+let loadTimer;
+function showLoading() {
+  const box = $('#loading');
+  box.hidden = false;
+  box.textContent = '正在打开日记本……';
+  clearTimeout(loadTimer);
+  if (readPref('lastUser', null)) loadTimer = setTimeout(() => {
+    if (!box.hidden) box.innerHTML = '<div><p>网络有点慢，还在打开……</p><button type="button" class="btn ghost" id="load-offline">先写草稿</button></div>';
+  }, 6000);
 }
 $('#login-form').addEventListener('submit', async ev => {
   ev.preventDefault();
@@ -3574,12 +4027,20 @@ $('#login-form').addEventListener('submit', async ev => {
 });
 
 (async function start() {
+  const last = readPref('lastUser', null);
+  if (last && (!Store.ready || navigator.onLine === false)) return goOffline();
   if (!Store.ready) {
     $('#loading').hidden = false;
     $('#loading').textContent = '没能加载 Supabase。请检查网络后刷新页面。';
     return;
   }
-  $('#loading').hidden = false;
-  const { data } = await Store.client.auth.getSession();
-  if (data.session) boot(data.session); else showLogin();
+  showLoading();
+  let res;
+  try { res = await Store.client.auth.getSession(); } catch (err) { res = { data: {}, error: err }; }
+  if (res.data.session) boot(res.data.session);
+  else if (res.error && last && (isNetError(res.error) || res.error.name === 'AuthRetryableFetchError')) { if (!state.offline) goOffline(); }   // 登录状态要联网才能续：不是退出了
+  else { state.offline = false; $('#offline').hidden = true; showLogin(); }
 })();
+
+// 断网也能打开网站（sw.js 会把网页本身存在这台设备上）。本地预览时不开，要测试就在网址后面加 &sw
+if ('serviceWorker' in navigator && (!window.__TEST_STORE__ || /[?&]sw\b/.test(location.search))) navigator.serviceWorker.register('sw.js').catch(err => console.warn('没能开启断网打开', err));
