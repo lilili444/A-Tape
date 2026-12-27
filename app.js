@@ -87,7 +87,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.21.0';
+const APP_VERSION = '1.0.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -1117,7 +1117,7 @@ function tlDayHTML(day, items, sel, inks, ids) {
     return `<button type="button" class="tl-ev${a.free ? ' free' : ''}" data-ann="${a.id}" aria-current="${a.id === sel}"${isPhone() ? ` aria-expanded="${state.dline === a.id}"` : ''}${inks.get(dayGroupOf(a)) || ''}>${a.free ? '<span aria-label="手记">✎ </span>' : ''}${a.free ? `<span class="tl-t">${esc(a.title)}</span>` : titleHTML(a)}${more ? `<i>${more}</i>` : ''}</button>${state.dline === a.id && isPhone() ? openLineHTML(a) : ''}`;
   }).join('')}</li>`;
 }
-// 手机：点一条，内容就在它下面展开（v0.21），不换页。最后有“收起”，回到这一条
+// 手机：点一条，内容就在它下面展开（v1.0），不换页。最后有“收起”，回到这一条
 function openLineHTML(a) {
   const linked = linkedEntries(a), btn = (attr, id, label, cls = '') => `<button type="button" ${attr}="${id}"${cls}>${label}</button>`;
   let html, acts = '';
