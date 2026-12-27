@@ -733,13 +733,13 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .d-detail .rd-body { font-size: 16px; }
 .d-detail .ax { margin-top: 24px; }
 .ln-head h3 { font-family: var(--font-body); color: var(--c, var(--ink)); }
-.d-flags { margin: 4px 0 6px; font-size: 14px; color: var(--ink-soft); }
-.d-flags b { font-size: 22px; font-weight: 400; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
 .d-days .d-grid { margin-top: 14px; }
-.d-days .d-lines { margin-top: 12px; }
 .lk-more { margin: 0 0 18px; }
 .lk-more summary { cursor: pointer; padding: 6px 0; font-size: 14px; color: var(--ink-soft); }
 .lk-more .dialog-label { margin-top: 8px; }
+.d-detail .d-after { margin: 24px 0 -18px; }
+.tl-future { font-size: 24px; color: var(--ink-soft); }
+.tl-open .d-big .big-num { font-size: 72px; }
 .d-days { margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 12px; }
 .d-days summary { cursor: pointer; font-size: 14px; color: var(--ink-soft); }
 /* 左右两栏中间一条灰色竖线（今日、时间轴） */
