@@ -49,6 +49,7 @@
 - **正文格式**（v0.8）：正文仍是纯文字，用符号标记：`**粗**` `*斜*` `++下划线++` `~~删除~~`，行首 `> ` 是引用（灰色）。显示用 `richText(text, block)`，不要改成存 HTML。
 - **标签以正文为准**（v0.5 起）：正文里的 `#标签` 在保存时由 `tagsInText()` 识别，再由 `ensureTags()` 换成 `tags: [tagId]`。不要再做单独的标签输入。`loadAll()` 里的 `syncTags()` 负责旧数据迁移和保持一致。改名、删除标签要同时改正文（`oneTagRE`）。
   `source: 'apple-journal'` 的 319 篇是从苹果手记导入的（2026-11-22），只有日期没有时间，所以同一天从 12:00 起每篇加一分钟。
+- **时间轴的标签**（v0.19）：直接写在 `title` 里，以文字为准，不存 id；和手记共用 `tags`，由 `tagsInText()` 认、`ensureTags()` 新建。写在最后的由 `titleHTML()` 显示成灰色小字，`annName()` 不带它们。侧栏 `#sec-tags` 两个板块共用（`tagListHTML()` 按板块分别计数，选中的是 `state.tagSel` / `state.dtags`）。改名、删除标签要同时改手记正文和 `title`。
 - 日记本：`{ id, name, order, createdAt }`；标签：`{ id, name, groupId?, order?, dayGroup?, createdAt }`（`dayGroup`：有这个标签的手记在时间轴上算哪一类；没有这个字段时按同名分类，`''` = 不上色）。
 - 设置 `meta` 里 `{ key: 'prefs', defaultNotebook, tagGroups: [{ id, name }], dayCats: [{ name, color }]（时间轴分类和颜色，v0.18；没有时用 `DAY_CATS`）, dayGroupOrder: [分类名]（旧，只用来排没有颜色的分类）, showCatOrder: [现场分类名], showTagOrder: [现场标签名] }`（`state.prefs`，用 `savePrefs()` 改）。
 - 时间轴上的日子（anniversary）：
@@ -56,7 +57,7 @@
   { id, title /* 可以多行，单行处用 annName() 取第一行 */, date: 'YYYY-MM-DD', emoji, group /* 分类 */, repeat: 'none' | 'yearly',
     countdown /* 倒数日 */, memorial /* 纪念日 */, life /* 人生足迹 */,
     remind /* 提前几天提醒，null 不提醒 */, remindSeen /* 已看过哪一次（日期） */, entries /* 关联的手记 id */,
-    note, createdAt, updatedAt,
+    note /* v0.19 起不用了：打开时由 notesToEntries() 变成手记 */, oldNote? /* 备注原文，不读也不删 */, createdAt, updatedAt,
     src? /* 从手记正文里挑出来的原句，用来再点一次取消 */,
     countMode? /* v0.8 前的旧字段，不读也不删；没有 countdown/memorial 时由 normalizeAnn() 推出来 */,
     size? /* v0.7 试过又取消的大小，不读也不删 */ }
@@ -86,7 +87,7 @@
 - 视觉只用 `:root` 里的变量（`--paper --sheet --ink --ink-soft --rule --accent --danger --faint --title`、阴影 `rgba(var(--shadow), 透明度)`、`--font-display --font-body`），不要硬写新颜色。**例外**（v0.13，Lili 要的）：现场卡片用每场演出自己的 `--c-bg / --c-bg2 / --c-fg`（上下渐变）（`colorStyle()`），换配色主题也不变；没设颜色时回到主题变量。时间轴的分类颜色（v0.18）也是：用 `--c`，由 `catInks()` 生成，深色主题里太深的由 `fitColor()` 调亮。
 - **配色主题**（v0.10）：手帐 / 试卷 / 杂志 / 暗黑（内部名字 `paper / white / sepia / night`，是最早的叫法，改显示名不要改它们）。`style.css` 顶部 `:root[data-theme="…"]` 只换颜色变量；`app.js` 的 `THEMES` / `applyTheme()` 切换，存在 localStorage（`journal:theme`，每台设备各自记）；`index.html` 开头有一小段脚本在样式加载前先套上主题。加新颜色时每个主题都要给值，否则夜晚主题会看不清。
 - 电脑侧栏的“视图 / 日记本 / 标签 / 配色”可以点名字收起（`data-collapse`，存在 localStorage；“配色”默认收起，`data-collapse-default="shut"`）；手机面板里始终展开。
-- 手机版：顶部 6 个按钮（视图 / 日记本 / 标签 / 搜索 / 统计 / 设置；时间轴板块是 时间轴 / 今日 / 人生 / 日历 / 设置；现场板块是 现场 / 统计 / 视图 / 设置），点开才展开面板；面板里显示的是侧栏的同一块 DOM（`openMPanel` 把它搬过去，关闭时 `restoreSide` 搬回来），所以电脑和手机共用一套功能代码。
+- 手机版：顶部 6 个按钮（视图 / 日记本 / 标签 / 搜索 / 统计 / 设置；时间轴板块是 时间轴 / 今日 / 人生 / 日历 / 标签 / 设置；现场板块是 现场 / 统计 / 视图 / 设置），点开才展开面板；面板里显示的是侧栏的同一块 DOM（`openMPanel` 把它搬过去，关闭时 `restoreSide` 搬回来），所以电脑和手机共用一套功能代码。
 - 手机换板块（v0.14）：底部固定栏 `#tabbar`（时间轴 / 手记 / 现场），点击走 `switchSection()`：换板块时不清掉页面和打开的详情，并回到上次翻到的位置（`state.scrolls`，在 `renderMain()` 发现板块变了时记下）；再点当前板块回到首页顶部。顶部栏只放当前板块自己的功能。电脑还是用侧栏的 `.sections`。
 - 点日记先打开阅读页（`openReader`，显示在右栏主区，`state.reading` 记着是哪篇；“← 返回”回到列表原位置），点“编辑”才进编辑页（`openEditor(e, false, true)`，浮在上面的 `#editor` 层），完成后回到阅读页。
 - 标签（v0.11）：侧栏里有搜索框（`state.tagQuery`），分组可以点名字收起（`state.tgShut`，存在 localStorage `tagGroupsShut`）。点“编辑”打开单独的“编辑标签”窗口（`openTagEditor`，用 `#editor` 层，`state.editTags`），里面拖动排序；点标签弹出 `tagDialog`（改名 / 删除 / 换分组）。侧栏和窗口用同一个 `tagListHTML(editing)`，改完调 `renderSide()` 两边一起更新。现场的分类、标签（v0.16）也用这个窗口（`state.editTags` = `'tag'` / `'lcat'` / `'ltag'`，`LIVE_EDIT`、`liveEditHTML()`、`changeLiveItem()`）：它们只是演出里的文字，改名、删除、合并会改所有用到的演出。

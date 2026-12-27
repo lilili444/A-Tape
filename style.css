@@ -17,7 +17,6 @@
   --shadow: 35, 34, 31;  /* 阴影和遮罩的颜色（RGB 三个数） */
   --font-display: "EB Garamond", "Songti SC", "Noto Serif SC", Georgia, serif;
   --font-body: "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
-  --font-plain: -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;   /* 时间轴 */
   --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .14 0 0 0 0 .13 0 0 0 0 .11 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --mbar-h: 46px;
   --tabbar-h: 54px;   /* 手机底部栏（手记 / 时间轴 / 现场）的高度 */
@@ -65,7 +64,7 @@ button { cursor: pointer; }
 }
 .mbar, .mpanel, .mscrim, .fab, .tabbar { display: none; }
 .mbar[hidden], .fab[hidden] { display: none !important; }
-.side.days-mode .sec:not(#sec-backup):not(#sec-dviews):not(#sec-dcal):not(#sec-theme) { display: none; }
+.side.days-mode .sec:not(#sec-tags):not(#sec-backup):not(#sec-dviews):not(#sec-dcal):not(#sec-theme) { display: none; }
 .side:not(.days-mode) #sec-dviews, .side:not(.days-mode) #sec-dcal { display: none; }
 
 /* 板块切换：手记 / 时间轴 / 现场 */
@@ -652,45 +651,49 @@ button { cursor: pointer; }
 body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 
 /* 时间轴（v0.18，照 Lili 以前写的样子）：日期一行，下面是那天的几句话，整行用分类的颜色（--c），天和天之间一小段竖线 */
-.tl { margin: 0; padding: 0; border-left: 0; list-style: none; font-family: var(--font-plain); font-weight: 300; }
+.tl { margin: 0; padding: 0; border-left: 0; list-style: none; font-family: var(--font-body); }
 .tl-year { margin: 30px 0 12px; font-family: var(--font-display); font-weight: 400; font-size: 32px; line-height: 1.1; color: var(--title); font-variant-numeric: lining-nums; }
 .tl-day { position: relative; }
 .tl-day + .tl-day { padding-top: 36px; }
 .tl-day + .tl-day::before { content: ""; position: absolute; left: 8px; top: 7px; width: 1px; height: 22px; background: var(--ink-soft); }
-.tl-date { display: block; border: 0; background: none; padding: 2px 0; font: inherit; font-size: 16px; color: var(--ink-soft); font-variant-numeric: lining-nums tabular-nums; }
+.tl-date { display: block; border: 0; background: none; padding: 2px 0; font-family: var(--font-display); font-size: 17px; letter-spacing: .04em; color: var(--ink-soft); font-variant-numeric: lining-nums tabular-nums; }
 .tl-date:hover { color: var(--ink); }
 .tl-ev { display: block; width: 100%; border: 0; background: none; padding: 3px 0; text-align: left; font: inherit; font-size: 17px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--c, var(--ink)); }
 .tl-ev i { font-style: normal; color: var(--ink-soft); }
+.tl-tags { font-size: 13px; color: var(--ink-soft); }
 .tl-ev.free { font-size: 15px; color: var(--ink-soft); }
 .tl-ev[aria-current="true"] .tl-t { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
 @media (hover: hover) { .tl-ev:hover .tl-t { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; } }
 .tl-tools { display: flex; gap: 18px; margin: 4px 0 0; }
-.tl-acts { padding: 0 0 10px; font-family: var(--font-plain); font-weight: 300; }
+.tl-acts { padding: 0 0 10px; font-family: var(--font-body); }
 .tl-btns { display: flex; flex-wrap: wrap; gap: 0 18px; }
 .tl-btns button { border: 0; background: none; padding: 8px 0; font: inherit; font-size: 14px; color: var(--accent); }
 .tl-btns .del { color: var(--danger); }
 /* 分类：一排彩色的字，选中的加下划线 */
-.cat-row { display: flex; flex-wrap: wrap; gap: 0 12px; font-family: var(--font-plain); font-weight: 300; }
+.cat-row { display: flex; flex-wrap: wrap; gap: 0 12px; font-family: var(--font-body); }
 .cat-row button { border: 0; background: none; padding: 7px 1px; font: inherit; font-size: 15px; line-height: 1.4; color: var(--c, var(--ink-soft)); }
-.cat-row button[aria-pressed="true"] { font-weight: 500; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.cat-row button[aria-pressed="true"] { font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 .cat-row.legend { margin-top: 12px; flex-direction: row; }
-.nav.cloud.cat-edit button { color: var(--c, var(--ink)); font-family: var(--font-plain); }
+.nav.cloud.cat-edit button { color: var(--c, var(--ink));  }
 .dc-color { display: block; width: 64px; height: 36px; margin: 0 0 18px; padding: 2px; border: 1px solid var(--rule); background: none; }
 #af-cats { margin: -8px 0 14px; }
 /* 记一句 */
 .say { max-width: 352px;   /* 和左栏的列表一样宽 */ margin: 14px 0 0; }
 .say form { display: flex; gap: 12px; align-items: center; }
-#say-text { flex: 1; min-width: 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: transparent; padding: 8px 0; font-family: var(--font-plain); font-weight: 300; font-size: 17px; color: var(--c, var(--ink)); }
+#say-text { flex: 1; min-width: 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: transparent; padding: 8px 0; font-family: var(--font-body); font-size: 17px; color: var(--c, var(--ink)); }
 #say-text::placeholder { color: var(--ink-soft); }
 #say-text:focus { outline: none; border-bottom-color: var(--ink); }
 .say form .btn { flex: none; }
 .say-more { padding-top: 6px; }
+.say-tags { display: flex; flex-wrap: wrap; gap: 0 14px; min-height: 36px; align-items: center; }
+.say-tags button { border: 0; background: none; padding: 6px 0; font-size: 14px; color: var(--accent); }
+.af-write { margin: 0 0 18px; }
 .say-foot { display: flex; align-items: center; gap: 18px; }
 .say-foot input { border: 0; background: none; padding: 6px 0; font-size: 16px; color: var(--ink-soft); margin-right: auto; }
 .say-foot .link-btn { padding: 8px 0; }
 /* 手记在时间轴上 */
 .ax-row { padding: 2px 0; }
-.ax-t { display: block; width: 100%; margin: 0; border: 0; background: none; padding: 4px 0; text-align: left; font-family: var(--font-plain); font-weight: 300; font-size: 16px; line-height: 1.6; white-space: pre-wrap; color: var(--c, var(--ink)); }
+.ax-t { display: block; width: 100%; margin: 0; border: 0; background: none; padding: 4px 0; text-align: left; font-family: var(--font-body); font-size: 16px; line-height: 1.6; white-space: pre-wrap; color: var(--c, var(--ink)); }
 .ax > .btn { margin-top: 10px; }
 .sent { display: inline; border: 0; border-bottom: 1px dashed var(--ink-soft); background: none; padding: 0; font: inherit; color: inherit; text-align: left; }
 .sent[aria-pressed="true"] { border-bottom: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -699,7 +702,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .d-detail .rd-title { margin: 0; font-size: 22px; }
 .d-detail .rd-body { font-size: 16px; }
 .d-detail .ax { margin-top: 24px; }
-.ln-head h3 { font-family: var(--font-plain); font-weight: 300; color: var(--c, var(--ink)); }
+.ln-head h3 { font-family: var(--font-body); color: var(--c, var(--ink)); }
 .d-days { margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 12px; }
 .d-days summary { cursor: pointer; font-size: 14px; color: var(--ink-soft); }
 /* 左右两栏中间一条灰色竖线（今日、时间轴） */
@@ -986,7 +989,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   .tl-tools .link-btn { padding: 8px 0; }
 
   /* 纪念日 */
-  .dbar { grid-template-columns: repeat(5, 1fr); }   /* 时间轴 今日 人生 日历 设置 */
+  .dbar { grid-template-columns: repeat(6, 1fr); }   /* 时间轴 今日 人生 日历 标签 设置 */
   .today, .life, .d-split, .ecal-wrap { grid-template-columns: 1fr; gap: 0; }
   .ec-side { padding-top: 18px; }
   .ts-cell > .big-num { font-size: 24px; }

@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
 <!-- 配色主题：在样式加载前先定好，打开时不会先闪一下默认颜色（选项和 app.js 里的 THEMES 对应） -->
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('journal:theme')) || 'paper'; } catch (e) {}</script>
-<link rel="stylesheet" href="style.css?v=0.18.0">
+<link rel="stylesheet" href="style.css?v=0.19.0">
 </head>
 <body>
 <div class="app">
@@ -112,6 +112,7 @@
     <button type="button" data-dview="today">今日</button>
     <button type="button" data-dview="life">人生</button>
     <button type="button" data-dview="cal">日历</button>
+    <button type="button" data-mpanel="tags" aria-expanded="false">标签</button>
     <button type="button" data-mpanel="backup" aria-expanded="false">设置</button>
   </header>
   <!-- 手机：现场板块的顶部栏 -->
@@ -142,8 +143,9 @@
         </form>
         <div class="say-more" id="say-more" hidden>
           <div id="say-cats"></div>
+          <div class="say-tags" id="say-tags" role="group" aria-label="标签"></div>
           <div class="say-foot"><label class="sr-only" for="say-date">日期</label><input type="date" id="say-date">
-            <button type="button" class="link-btn" id="say-full" title="图标、倒数日、纪念日、提醒、备注">更多选项</button>
+            <button type="button" class="link-btn" id="say-full" title="图标、倒数日、纪念日、提醒">更多选项</button>
             <button type="button" class="link-btn" id="say-note">写一篇手记</button></div>
         </div>
       </div>
@@ -182,10 +184,10 @@
 <div class="overlay lightbox" id="lightbox" hidden><img alt="照片大图"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="config.js?v=0.18.0"></script>
+<script src="config.js?v=0.19.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9"></script>
 <!-- 本地预览：网址后面加 ?mock 就用假数据，不连 Supabase（见 dev/mock.js） -->
 <script>if (/[?&]mock\b/.test(location.search)) document.write('<script src="dev/mock.js"><\/script>');</script>
-<script src="app.js?v=0.18.0"></script>
+<script src="app.js?v=0.19.0"></script>
 </body>
 </html>
