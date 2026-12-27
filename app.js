@@ -87,7 +87,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '1.2.2';
+const APP_VERSION = '1.2.3';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -574,7 +574,8 @@ function renderSide() {
 
   const nDays = axisItems().length;   // 和时间轴列表一致：只数已经过去的
   $('#dview-list').innerHTML = DVIEWS.filter(v => v.id !== 'cal').map(v =>   // 电脑上日历直接放在侧栏，不单独成页
-    `<li><button type="button" data-dview="${v.id}" aria-current="${state.section === 'days' && state.dview === v.id}"><span>${v.label}</span>${v.id === 'list' ? `<span class="n">${nDays}</span>` : ''}</button></li>`).join('');
+    `<li><button type="button" data-dview="${v.id}" aria-current="${state.section === 'days' && state.dview === v.id && !(v.id === 'list' && state.dyears)}"><span>${v.label}</span>${v.id === 'list' ? `<span class="n">${nDays}</span>` : ''}</button></li>${v.id === 'list'
+      ? [[3, '三年'], [5, '五年']].map(([n, l]) => `<li><button type="button" data-dyears="${n}" aria-current="${state.section === 'days' && state.dview === 'list' && state.dyears === n}"><span>${l}</span></button></li>`).join('') : ''}`).join('');
   if (state.section === 'days') renderDaysSideCal();
   document.querySelectorAll('#dbar [data-dview]').forEach(b => b.setAttribute('aria-current', String(state.dview === b.dataset.dview)));
   $('#lview-list').innerHTML = LVIEWS.map(v =>
@@ -1406,7 +1407,8 @@ function renderDList() {
   if (phone && state.dopen && sel) { $('#timeline').innerHTML = detail(sel); return; }
   state.dopen = false;
   // 分类表：可以多选；电脑上按住拖动、手机上长按拖动可以排序
-  const spans = `<div class="tl-span" role="group" aria-label="看法">${[[0, '全部日子'], [3, '三年'], [5, '五年']].map(([n, l]) => `<button type="button" data-dyears="${n}" aria-pressed="${years === n}">${l}</button>`).join('')}</div>`;
+  // 三年 / 五年：电脑上在侧栏“时间轴”下面；手机没有侧栏，留在页面上
+  const spans = !phone ? '' : `<div class="tl-span" role="group" aria-label="看法">${[[0, '全部日子'], [3, '三年'], [5, '五年']].map(([n, l]) => `<button type="button" data-dyears="${n}" aria-pressed="${years === n}">${l}</button>`).join('')}</div>`;
   const legend = `${spans}<div class="cat-row legend" role="group" aria-label="分类" data-sort-zone="dgroup" data-zone-id="">
     <button type="button" data-dgroup="" aria-pressed="${!state.dgroups.length}">全部</button>
     ${groups.map(g => `<button type="button" data-dgroup="${esc(g)}" data-sort-kind="dgroup" data-sort-id="${esc(g)}"${inks.get(g)} aria-pressed="${state.dgroups.includes(g)}" title="可以多选；按住拖动排序">${esc(g)}</button>`).join('')}</div>
@@ -4051,7 +4053,7 @@ document.addEventListener('click', async ev => {
   if (t.id === 'add-dcat') return catDialog('');
   if (t.matches('[data-catitem]')) return catDialog(t.dataset.catitem);
   if (t.id === 'axis-notes') { state.axisNotes = !state.axisNotes; writePref('axisNotes', state.axisNotes); render(); return; }
-  if (t.matches('[data-dyears]')) { Object.assign(state, { dyears: +t.dataset.dyears, dline: null }); if (state.dyears) state.anchor = todayKey(); render(); scrollTop(); return; }
+  if (t.matches('[data-dyears]')) { Object.assign(state, { section: 'days', dview: 'list', dopen: false, dyears: +t.dataset.dyears, dline: null }); if (state.dyears) state.anchor = todayKey(); render(); scrollTop(); return; }
   if (t.matches('[data-linecat]')) {
     const a = state.days.find(x => x.id === t.dataset.id), g = t.dataset.linecat;
     if (a && await putLine({ ...a, group: dayGroupOf(a) === g ? '' : g })) { showInAxis(annById(a.id)); render(); }
