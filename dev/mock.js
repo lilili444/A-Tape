@@ -69,6 +69,16 @@
     db.anniversaries.set(id, { id, title, emoji, date: dk(offset), group, repeat: 'none', countMode: 'next', life: false, note: '', createdAt: day(Math.max(offset, 30)).slice(0, 10) + 'T00:00:00Z', updatedAt: null, ...opt });
   });
 
+  // 时间轴上的一句话（v0.18，都是假的）：[内容, 几天前, 分类, 关联的手记]
+  [
+    ['示例：游泳 1000 米', 0, '运动'], ['示例：做了番茄牛腩，盐放多了', 0, '美食'], ['示例：有点焦虑，但说不清为什么', 0, '精神'],
+    ['示例：沿着运河走了一圈', 1, '生活', ['mock-1']], ['示例：重看了一部老电影', 1, '影视'], ['示例：下了今年第一场雪', 4, '天气'],
+    ['示例：拍了一卷雪', 4, '摄影'], ['示例：终于通关了', 5, '游戏'], ['示例：交了拖了两周的方案', 5, '工作'], ['示例：读完一本很薄的小说', 8, '阅读'],
+  ].forEach(([title, offset, group, entries = []], i) => {
+    const id = 'mock-l' + i;
+    db.anniversaries.set(id, { id, title, emoji: '', date: dk(offset), group, repeat: 'none', countdown: false, memorial: false, life: false, remind: null, remindSeen: '', note: '', entries, createdAt: day(offset, 9, i) + ':00.000Z', updatedAt: null });
+  });
+
   // 现场示例（都是假的）
   const at = (offset, time) => dk(offset) + 'T' + time;
   [

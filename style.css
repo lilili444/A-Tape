@@ -17,6 +17,7 @@
   --shadow: 35, 34, 31;  /* 阴影和遮罩的颜色（RGB 三个数） */
   --font-display: "EB Garamond", "Songti SC", "Noto Serif SC", Georgia, serif;
   --font-body: "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+  --font-plain: -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;   /* 时间轴 */
   --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .14 0 0 0 0 .13 0 0 0 0 .11 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --mbar-h: 46px;
   --tabbar-h: 54px;   /* 手机底部栏（手记 / 时间轴 / 现场）的高度 */
@@ -650,12 +651,57 @@ button { cursor: pointer; }
 .dragging { opacity: .45; }
 body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 
-/* 时间轴：日期一行，下面是那天的事，可以好几行（v0.10.4 起去掉左边的竖线和圆点） */
-.tl { margin: 18px 0 0; padding: 0; border-left: 0; }
-.tl-day { position: relative; padding: 0 0 22px; }
-.tl-date { margin: 0 0 4px; font-family: var(--font-display); font-size: 17px; letter-spacing: .04em; color: var(--ink-soft); font-variant-numeric: lining-nums tabular-nums; }
-.tl-ev { display: block; width: 100%; border: 0; background: none; padding: 4px 0; text-align: left; font-size: 16px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
-.tl-ev:hover, .tl-ev[aria-current="true"] { color: var(--accent); }
+/* 时间轴（v0.18，照 Lili 以前写的样子）：日期一行，下面是那天的几句话，整行用分类的颜色（--c），天和天之间一小段竖线 */
+.tl { margin: 0; padding: 0; border-left: 0; list-style: none; font-family: var(--font-plain); font-weight: 300; }
+.tl-year { margin: 30px 0 12px; font-family: var(--font-display); font-weight: 400; font-size: 32px; line-height: 1.1; color: var(--title); font-variant-numeric: lining-nums; }
+.tl-day { position: relative; }
+.tl-day + .tl-day { padding-top: 36px; }
+.tl-day + .tl-day::before { content: ""; position: absolute; left: 8px; top: 7px; width: 1px; height: 22px; background: var(--ink-soft); }
+.tl-date { display: block; border: 0; background: none; padding: 2px 0; font: inherit; font-size: 16px; color: var(--ink-soft); font-variant-numeric: lining-nums tabular-nums; }
+.tl-date:hover { color: var(--ink); }
+.tl-ev { display: block; width: 100%; border: 0; background: none; padding: 3px 0; text-align: left; font: inherit; font-size: 17px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--c, var(--ink)); }
+.tl-ev i { font-style: normal; color: var(--ink-soft); }
+.tl-ev.free { font-size: 15px; color: var(--ink-soft); }
+.tl-ev[aria-current="true"] .tl-t { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+@media (hover: hover) { .tl-ev:hover .tl-t { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; } }
+.tl-tools { display: flex; gap: 18px; margin: 4px 0 0; }
+.tl-acts { padding: 0 0 10px; font-family: var(--font-plain); font-weight: 300; }
+.tl-btns { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.tl-btns button { border: 0; background: none; padding: 8px 0; font: inherit; font-size: 14px; color: var(--accent); }
+.tl-btns .del { color: var(--danger); }
+/* 分类：一排彩色的字，选中的加下划线 */
+.cat-row { display: flex; flex-wrap: wrap; gap: 0 12px; font-family: var(--font-plain); font-weight: 300; }
+.cat-row button { border: 0; background: none; padding: 7px 1px; font: inherit; font-size: 15px; line-height: 1.4; color: var(--c, var(--ink-soft)); }
+.cat-row button[aria-pressed="true"] { font-weight: 500; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.cat-row.legend { margin-top: 12px; flex-direction: row; }
+.nav.cloud.cat-edit button { color: var(--c, var(--ink)); font-family: var(--font-plain); }
+.dc-color { display: block; width: 64px; height: 36px; margin: 0 0 18px; padding: 2px; border: 1px solid var(--rule); background: none; }
+#af-cats { margin: -8px 0 14px; }
+/* 记一句 */
+.say { max-width: 352px;   /* 和左栏的列表一样宽 */ margin: 14px 0 0; }
+.say form { display: flex; gap: 12px; align-items: center; }
+#say-text { flex: 1; min-width: 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: transparent; padding: 8px 0; font-family: var(--font-plain); font-weight: 300; font-size: 17px; color: var(--c, var(--ink)); }
+#say-text::placeholder { color: var(--ink-soft); }
+#say-text:focus { outline: none; border-bottom-color: var(--ink); }
+.say form .btn { flex: none; }
+.say-more { padding-top: 6px; }
+.say-foot { display: flex; align-items: center; gap: 18px; }
+.say-foot input { border: 0; background: none; padding: 6px 0; font-size: 16px; color: var(--ink-soft); margin-right: auto; }
+.say-foot .link-btn { padding: 8px 0; }
+/* 手记在时间轴上 */
+.ax-row { padding: 2px 0; }
+.ax-t { display: block; width: 100%; margin: 0; border: 0; background: none; padding: 4px 0; text-align: left; font-family: var(--font-plain); font-weight: 300; font-size: 16px; line-height: 1.6; white-space: pre-wrap; color: var(--c, var(--ink)); }
+.ax > .btn { margin-top: 10px; }
+.sent { display: inline; border: 0; border-bottom: 1px dashed var(--ink-soft); background: none; padding: 0; font: inherit; color: inherit; text-align: left; }
+.sent[aria-pressed="true"] { border-bottom: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.d-detail .reader { margin-top: 18px; }
+.d-detail > .reader:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.d-detail .rd-title { margin: 0; font-size: 22px; }
+.d-detail .rd-body { font-size: 16px; }
+.d-detail .ax { margin-top: 24px; }
+.ln-head h3 { font-family: var(--font-plain); font-weight: 300; color: var(--c, var(--ink)); }
+.d-days { margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 12px; }
+.d-days summary { cursor: pointer; font-size: 14px; color: var(--ink-soft); }
 /* 左右两栏中间一条灰色竖线（今日、时间轴） */
 .today { gap: 0; }
 .today > .td-col:first-child { padding-right: 48px; }
@@ -929,6 +975,15 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   .sheet-bar { top: -16px; margin: -16px -18px 0; padding: 16px 18px 12px; }
   .mpanel .nav.cloud button { padding: 4px 0; font-size: 15px; }
   .toast { bottom: calc(var(--tabbar-h) + 82px); }
+
+  /* 记一句：固定在底部栏上面；键盘弹出来时（--kb）跟到键盘上面 */
+  .say {
+    position: fixed; left: 0; right: 0; z-index: 9; margin: 0; max-width: none; padding: 8px 16px;
+    bottom: max(calc(var(--tabbar-h) + env(safe-area-inset-bottom)), var(--kb, 0px));
+    background: var(--sheet) var(--noise); border-top: 1px solid var(--rule);
+  }
+  .cat-row { gap: 0 11px; }
+  .tl-tools .link-btn { padding: 8px 0; }
 
   /* 纪念日 */
   .dbar { grid-template-columns: repeat(5, 1fr); }   /* 时间轴 今日 人生 日历 设置 */

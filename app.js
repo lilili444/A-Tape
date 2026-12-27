@@ -87,7 +87,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '0.17.0';
+const APP_VERSION = '0.18.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -197,7 +197,7 @@ function writePref(key, value) {
 /* ---------- 状态 ---------- */
 const state = {
   entries: [], tags: [], notebooks: [],
-  section: 'journal',          // journal | days（时间轴板块）| live（现场板块）
+  section: 'days',             // journal | days（时间轴板块）| live（现场板块）
   page: 'journal',             // journal | stats | drafts（草稿箱）
   drafts: [],                  // 草稿箱（本机的，v0.17）
   loaded: false,               // 云端的数据读完了没有；没读完不能发布，也不能改设置
@@ -216,15 +216,21 @@ const state = {
   tagQuery: '',                // 侧栏标签搜索
   tgShut: new Set(readPref('tagGroupsShut', [])),   // 侧栏里收起的标签分组
   mpanel: null,
-  shown: 'journal', scrolls: {},   // 手机：现在画面上是哪个板块、每个板块离开时翻到哪里（renderMain 里记）
+  shown: 'days', scrolls: {},   // 手机：现在画面上是哪个板块、每个板块离开时翻到哪里（renderMain 里记）
   urls: new Map(),
   // 纪念日板块
   prefs: { key: 'prefs' },     // 跟着账号走的设置（存在 meta）：默认日记本、标签分组、时间轴分类顺序
   days: [], life: { key: 'life', birth: '', lifespan: 88 },
-  dview: 'today',              // today | list | life
+  dview: 'list',               // today | list | life
   dgroups: [],                 // 时间轴只看这些分类（可以多选，空 = 全部）
   dsel: null,                  // 选中的日子（电脑上显示在右边）
   dopen: false,                // 手机上是否打开了详情页
+  dline: null,                 // 手机：时间轴上点开了操作的那一句
+  dscroll: 0,                  // 手机：打开详情页之前翻到哪里
+  axisNotes: readPref('axisNotes', true),   // 时间轴上显示没有对应事件的手记（✎）
+  say: { text: '', group: '', date: '', ...readPref('say', {}) },   // “记一句”里还没记下的内容（存在本机，关掉也不丢）
+  pick: null,                  // 正在从哪篇手记的正文里挑句子
+  axOpen: null,                // 手记阅读页“在时间轴上”点开的那一条
   dAllMarks: false,            // 时间节点显示全部
   lifeAge: null,               // 人生页看的是哪一岁
   dcalMonth: todayKey().slice(0, 7),   // 日历页看的月份
@@ -368,7 +374,8 @@ async function onSortDone(kind, zones) {
       const ids = zones[''] || [];
       await savePrefs({ tagGroups: ids.map(id => tagGroups().find(g => g.id === id)).filter(Boolean) });
     } else if (kind === 'dgroup') {
-      await savePrefs({ dayGroupOrder: zones[''] || [] });
+      const order = zones[''] || [], cats = dayCats(), at = c => { const i = order.indexOf(c.name); return i < 0 ? Infinity : i; };
+      await savePrefs({ dayCats: cats.sort((a, b) => at(a) - at(b)) });
     } else if (LIVE_EDIT[kind]) {
       await savePrefs({ [LIVE_EDIT[kind].order]: zones[''] || [] });
     }
@@ -530,8 +537,8 @@ function openTagEditor(kind = 'tag') {
   state.editTags = kind;
   const live = LIVE_EDIT[kind];
   $('#editor').innerHTML = `<div class="sheet tag-sheet" role="dialog" aria-modal="true" aria-labelledby="te-h">
-    <div class="te-bar"><h3 id="te-h">编辑${live ? '现场的' + live.label : '标签'}</h3><button type="button" class="btn" id="te-done" title="Esc">完成</button></div>
-    <p class="muted">${live ? `点${live.label}可以改名、删除，改成已有的名字就是合并；按住拖动可以排序。`
+    <div class="te-bar"><h3 id="te-h">编辑${kind === 'dcat' ? '时间轴的分类' : live ? '现场的' + live.label : '标签'}</h3><button type="button" class="btn" id="te-done" title="Esc">完成</button></div>
+    <p class="muted">${kind === 'dcat' ? '点分类可以改名、换颜色、删除，改成已有的名字就是合并；按住拖动可以排序。' : live ? `点${live.label}可以改名、删除，改成已有的名字就是合并；按住拖动可以排序。`
       : '点标签可以改名、删除或换分组；按住标签拖动可以排序，拖进别的分组；拖分组名前的 ⠿ 给分组排序。'}</p>
     <ul class="nav tag-groups editing" id="tag-edit-list"></ul>
   </div>`;
@@ -558,7 +565,7 @@ function renderSide() {
     b.title = shut ? '展开' : '收起';
   });
 
-  const nDays = allDays().filter(a => a.date <= todayKey()).length;   // 和时间轴列表一致：只数已经过去的
+  const nDays = axisItems().length;   // 和时间轴列表一致：只数已经过去的
   $('#dview-list').innerHTML = DVIEWS.filter(v => v.id !== 'cal').map(v =>   // 电脑上日历直接放在侧栏，不单独成页
     `<li><button type="button" data-dview="${v.id}" aria-current="${state.section === 'days' && state.dview === v.id}"><span>${v.label}</span>${v.id === 'list' ? `<span class="n">${nDays}</span>` : ''}</button></li>`).join('');
   if (state.section === 'days') renderDaysSideCal();
@@ -617,7 +624,7 @@ function renderSide() {
   $('#tag-list').className = 'nav tag-groups';
   $('#tag-list').innerHTML = tagListHTML(false);
   $('#tag-search').hidden = !tags.length;
-  if (state.editTags && $('#tag-edit-list')) $('#tag-edit-list').innerHTML = LIVE_EDIT[state.editTags] ? liveEditHTML(state.editTags) : tagListHTML(true);
+  if (state.editTags && $('#tag-edit-list')) $('#tag-edit-list').innerHTML = state.editTags === 'dcat' ? catEditHTML() : LIVE_EDIT[state.editTags] ? liveEditHTML(state.editTags) : tagListHTML(true);
   $('#toggle-tag-edit').hidden = !tags.length;
   $('#clear-tags').hidden = !state.tagSel.length;
 
@@ -898,14 +905,131 @@ const allDays = () => { const b = birthdayItem(); return [...(b ? [b] : []), ...
 const annById = id => allDays().find(a => a.id === id);
 // 名称可以有好几行；只能放一行的地方用第一行
 const annName = a => (a.title || '').split('\n').find(l => l.trim()) || '';
-// 分类：按拖出来的顺序，没排过的按名字排在后面。
-// 所有演出都算“现场”一类（v0.16），细分类（音乐剧、乐队……）只在现场板块里用
-function dayGroups() {
-  const order = state.prefs.dayGroupOrder || [];
-  const all = [...new Set([...(state.shows.some(attended) ? [LIVE_GROUP] : []), ...state.days.map(dayGroupOf)].filter(Boolean))];
+/* ----- 分类和颜色（v0.18）-----
+   存在 prefs.dayCats：[{ name, color }]，顺序就是显示顺序；没改过时用下面这一套（Lili 以前写时间轴用的 17 类）。
+   已经用过、但不在里面的分类排在后面，没有颜色（和正文同色）。旧的 prefs.dayGroupOrder 只用来给它们排序。 */
+const DAY_CATS = [['游戏', '#73bff9'], ['阅读', '#3274b5'], ['影视', '#1e4c7c'], ['天气', '#98faea'], ['生活', '#6be3cf'], ['演出', '#4ca98f'], ['工作', '#306f1d'], ['公益', '#81d652'], ['摄影', '#fdf171'],
+  ['创作', '#f2b13e'], ['社交', '#e2792e'], ['美食', '#f19b91'], ['精神', '#da3b26'], ['月经', '#f19ac8'], ['约会', '#eb539f'], ['运动', '#8a2052'], ['第四面墙', '#5e5f5e']].map(([name, color]) => ({ name, color }));
+const baseCats = () => { const l = state.prefs.dayCats || DAY_CATS; return l.some(c => c.name === LIVE_GROUP) ? l : [...l, DAY_CATS.find(c => c.name === LIVE_GROUP)]; };
+function dayCats() {
+  const base = baseCats(), known = new Set(base.map(c => c.name)), order = state.prefs.dayGroupOrder || [];
   const idx = g => { const i = order.indexOf(g); return i < 0 ? Infinity : i; };
-  return all.sort((a, b) => idx(a) - idx(b) || (b === LIVE_GROUP) - (a === LIVE_GROUP) || a.localeCompare(b, 'zh'));   // 没排过时“现场”在最前
+  const extra = [...new Set(state.days.map(dayGroupOf))].filter(g => g && !known.has(g)).sort((a, b) => (idx(a) === idx(b) ? 0 : idx(a) - idx(b)) || a.localeCompare(b, 'zh'));
+  return [...base, ...extra.map(name => ({ name, color: '' }))];
 }
+const dayGroups = () => dayCats().map(c => c.name);
+// 深色主题里，太深的颜色调亮到看得清；浅色主题用原色
+function fitColor(hex) {
+  const lum = h => { const [x, y, z] = [1, 3, 5].map(i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * x + .7152 * y + .0722 * z; };
+  const paper = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
+  if (!HEX_RE.test(paper) || lum(paper) > .3) return hex;
+  let c = hex;
+  for (let i = 0; i < 12 && (lum(c) + .05) / (lum(paper) + .05) < 4.5; i++) c = '#' + [1, 3, 5].map(k => Math.round(parseInt(c.slice(k, k + 2), 16) * .88 + 255 * .12).toString(16).padStart(2, '0')).join('');
+  return c;
+}
+// { 分类名: ' style="--c:#…"' }，每次渲染算一次
+function catInks() {
+  return new Map(dayCats().map(c => [c.name, HEX_RE.test(c.color || '') ? ` style="--c:${fitColor(c.color)}"` : '']));
+}
+function catPicksHTML(cur, attr, extra = '') {
+  const inks = catInks();
+  return `<div class="cat-row" role="group" aria-label="分类">${[...inks].map(([g, st]) => `<button type="button" ${attr}="${esc(g)}"${extra}${st} aria-pressed="${g === cur}">${esc(g)}</button>`).join('')}</div>`;
+}
+function catEditHTML() {
+  const inks = catInks(), n = new Map();
+  allDays().forEach(a => { const g = dayGroupOf(a); n.set(g, (n.get(g) || 0) + 1); });
+  return `<li class="tg-block"><ul class="nav cloud cat-edit" data-sort-zone="dgroup" data-zone-id="">${[...inks].map(([g, st]) =>
+    `<li data-sort-kind="dgroup" data-sort-id="${esc(g)}"><button type="button" data-catitem="${esc(g)}"${st}>${esc(g)}<span class="n">（${n.get(g) || 0}）</span></button></li>`).join('')}</ul></li>
+    <li class="hint"><button type="button" class="link-btn" id="add-dcat">＋ 新建分类</button></li>`;
+}
+function catDialog(name) {
+  const cat = dayCats().find(c => c.name === name) || { name: '', color: '#2d3f66' }, live = name === LIVE_GROUP;
+  const box = $('#confirm');
+  box.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dc-l">
+    <label class="dialog-label" id="dc-l" for="dc-name">${live ? '现场的演出都在这一类，名字不能改' : '分类的名字'}</label>
+    <input id="dc-name" class="dialog-input" value="${esc(cat.name)}" autocomplete="off" ${live ? 'disabled' : ''}>
+    <label class="dialog-label" for="dc-color">颜色</label>
+    <input type="color" id="dc-color" class="dc-color" value="${HEX_RE.test(cat.color || '') ? cat.color : '#77736a'}">
+    <div class="row">${name && !live ? '<button type="button" class="text-btn danger" id="dc-del">删除这个分类</button>' : ''}<span class="grow"></span>
+      <button type="button" class="btn ghost" id="dc-no">取消</button><button type="button" class="btn" id="dc-yes">保存</button></div></div>`;
+  box.hidden = false;
+  const close = () => { box.hidden = true; box.innerHTML = ''; document.removeEventListener('keydown', onKey, true); };
+  const onKey = ev => {
+    if (ev.key === 'Escape') { ev.stopPropagation(); close(); }
+    if (ev.key === 'Enter' && ev.target.id === 'dc-name' && !ev.isComposing) { ev.preventDefault(); ev.stopPropagation(); $('#dc-yes').click(); }
+  };
+  document.addEventListener('keydown', onKey, true);
+  if (!live) $('#dc-name').focus();
+  $('#dc-no').onclick = close;
+  box.onclick = ev => { if (ev.target === box) close(); };
+  $('#dc-yes').onclick = async () => {
+    const to = live ? name : $('#dc-name').value.trim().replace(/^#/, ''), color = $('#dc-color').value;
+    if (!to) { toast('写一个名字吧'); return; }
+    close();
+    const same = to !== name && dayGroups().includes(to);
+    if (same && !name) { toast('已经有同名的分类了'); return; }
+    if (same && !await askConfirm(`已经有分类“${to}”了。要把“${name}”合并进去吗？合并后不能自动分开。`, '合并', false)) return;
+    await changeCat(name, to, color, same);
+  };
+  if ($('#dc-del')) $('#dc-del').onclick = async () => {
+    close();
+    const n = state.days.filter(a => dayGroupOf(a) === name).length;
+    if (await askConfirm(`删除分类“${name}”？${n ? `用它的 ${n} 条会保留，变成没有分类。` : ''}`, '删除分类')) await changeCat(name, '');
+  };
+}
+// 改名 / 换颜色 / 合并 / 删除（to 为空）/ 新建（name 为空）
+async function changeCat(name, to, color = '', merge = false) {
+  let cats = dayCats();
+  if (!name) cats.push({ name: to, color });
+  else if (!to || merge) cats = cats.filter(c => c.name !== name);
+  else cats = cats.map(c => c.name === name ? { name: to, color } : c);
+  const days = name && to !== name ? state.days.filter(a => dayGroupOf(a) === name).map(a => ({ ...a, group: to })) : [];
+  const tags = name && to !== name ? state.tags.filter(t => t.dayGroup === name).map(t => ({ ...t, dayGroup: to })) : [];
+  try {
+    if (days.length) await Store.putMany('anniversaries', days);
+    if (tags.length) await Store.putMany('tags', tags);
+    await savePrefs({ dayCats: cats });
+  } catch (err) { toast('没能全部改好，可能是网络断了，请再试一次', 5000); try { await loadAll(); } catch (e) { /* 还是连不上：保持原样 */ } render(); return; }
+  days.forEach(a => { state.days[state.days.findIndex(x => x.id === a.id)] = a; });
+  tags.forEach(t => Object.assign(tagById(t.id), t));
+  state.dgroups = state.dgroups.map(g => g === name ? to : g).filter(Boolean);
+  if (state.say.group === name) { state.say.group = to; writePref('say', state.say); }
+  render();
+}
+
+/* ----- 手记在时间轴上（v0.18）-----
+   关联了日子 / 演出的手记：那一句后面写（手记）。没有关联的：自己占一行，标签有对应的分类就有颜色，没有就是浅色的 ✎。
+   都是显示时算出来的，不另外存。 */
+const sentences = text => text.match(/[^。！？!?\n]+[。！？!?]*/g) || [];
+const trimEnd = t => t.trim().replace(/。$/, '');
+function axisLabel(e) {
+  if (e.title) return e.title;
+  const line = plainText(previewText(e)).split('\n').find(l => l.trim()) || '';
+  return trimEnd(sentences(line)[0] || '').slice(0, 80) || (e.photos.length ? '照片' : '没有文字的手记');
+}
+function noteGroup(e, names = new Set(dayGroups())) {
+  for (const id of e.tags) {
+    const t = tagById(id);
+    if (!t) continue;
+    if (t.dayGroup && names.has(t.dayGroup)) return t.dayGroup;
+    if (t.dayGroup === undefined && names.has(t.name)) return t.name;   // 没指定过：和分类同名的标签自动算那一类
+  }
+  return '';
+}
+const entryItem = (e, group) => ({ id: 'entry:' + e.id, entry: e.id, title: axisLabel(e), date: e.date.slice(0, 10), group, free: !group, entries: [e.id], createdAt: e.createdAt });
+function axisItems() {
+  const today = todayKey(), names = new Set(dayGroups());
+  const used = new Set([...state.days, ...state.shows.filter(attended)].flatMap(x => x.entries || []));
+  const notes = state.entries.filter(e => !used.has(e.id)).map(e => entryItem(e, noteGroup(e, names))).filter(x => !x.free || state.axisNotes);
+  return [...allDays(), ...notes].filter(a => a.date <= today)
+    .sort((x, y) => y.date.localeCompare(x.date) || !!x.free - !!y.free || (x.createdAt || '').localeCompare(y.createdAt || ''));
+}
+function axisById(id) {
+  if (!String(id).startsWith('entry:')) return annById(id);
+  const e = state.entries.find(x => x.id === id.slice(6));
+  return e ? entryItem(e, noteGroup(e)) : undefined;
+}
+const linkedEntries = a => (a.entries || []).map(id => state.entries.find(e => e.id === id)).filter(Boolean).sort((x, y) => x.date.localeCompare(y.date));
 
 // 一个日子现在的状态：since 已经 N 天 / until 还有 N 天 / next 每年重复的，离下一次还有 N 天
 function dayInfo(a, today = todayKey()) {
@@ -959,10 +1083,87 @@ function ageAt(birth, k) {
 
 /* ----- 时间轴：列表 + 详情 ----- */
 // 只放已经过去（含今天）的日子：同一天的几件事放在同一个日期下面，名称可以有好几行，不显示天数
-function tlDayHTML(day, items, sel) {
-  return `<li class="tl-day"><p class="tl-date">${day}</p>${items.map(a =>
-    `<button type="button" class="tl-ev" data-ann="${a.id}" aria-current="${a.id === sel}">${esc(a.title)}</button>`).join('')}</li>`;
+function tlDayHTML(day, items, sel, inks, ids) {
+  return `<li class="tl-day"><button type="button" class="tl-date" data-sayday="${day}" title="给这天补一句" aria-label="${fmtFull(day)}，给这天补一句">${day.slice(5)}</button>${items.map(a => {
+    const more = a.show ? '（现场）' : !a.free && (a.entries || []).some(id => ids.has(id)) ? '（手记）' : '';
+    return `<button type="button" class="tl-ev${a.free ? ' free' : ''}" data-ann="${a.id}" aria-current="${a.id === sel}"${inks.get(dayGroupOf(a)) || ''}>${a.free ? '<span aria-label="手记">✎ </span>' : ''}<span class="tl-t">${esc(a.title)}</span>${more ? `<i>${more}</i>` : ''}</button>${state.dline === a.id && isPhone() ? lineActsHTML(a) : ''}`;
+  }).join('')}</li>`;
 }
+// 点开一句话：换分类、展开写、编辑、删除
+function lineActsHTML(a, full = true) {
+  return `<div class="tl-acts">${catPicksHTML(dayGroupOf(a), 'data-linecat', ` data-id="${a.id}"`)}
+    <div class="tl-btns"><button type="button" data-linewrite="${a.id}">展开写成手记</button>${full ? `<button type="button" data-lineedit="${a.id}">编辑</button><button type="button" data-linego="${a.id}">详情</button><button type="button" class="del" data-linedel="${a.id}">删除</button>` : ''}</div></div>`;
+}
+async function putLine(a) {
+  const n = { ...a, updatedAt: new Date().toISOString() };
+  try { await inTime(Store.put('anniversaries', n)); } catch (err) { toast('没能保存，可能是网络断了，请再试一次', 5000); return false; }
+  const i = state.days.findIndex(x => x.id === a.id);
+  if (i >= 0) state.days[i] = n; else state.days.push(n);
+  return true;
+}
+async function removeLine(a) {
+  try { await inTime(Store.del('anniversaries', a.id)); } catch (err) { toast('没能删除，可能是网络断了，请稍后再试。', 5000); return false; }
+  state.days = state.days.filter(x => x.id !== a.id);
+  if (state.dsel === a.id) { state.dsel = null; state.dopen = false; }
+  return true;
+}
+// 展开写：这句话当标题，写完自动连回这一句
+const dayTime = day => day === todayKey() ? undefined : day + 'T21:00';
+function writeFrom(a) {
+  openEditor({ ...newEntry(dayTime(a.date)), title: annName(a) }, true, false, null, { anns: [a.id] });
+}
+
+/* ----- 记一句：输入框在时间轴列表上（电脑在列表上面，手机固定在底部）。内容边打边存在本机 ----- */
+function renderSay() {
+  const on = state.section === 'days' && state.dview === 'list' && !state.dopen, box = $('#say');
+  box.hidden = !on;
+  document.body.classList.toggle('has-say', on);
+  if (!on) return;
+  if (state.say.group && !dayGroups().includes(state.say.group)) state.say.group = '';
+  const input = $('#say-text');
+  if (input.value !== state.say.text) input.value = state.say.text;
+  input.setAttribute('style', (catInks().get(state.say.group) || '').replace(/^ style="|"$/g, ''));
+  $('#say-date').value = state.say.date || todayKey();
+  $('#say-cats').innerHTML = catPicksHTML(state.say.group, 'data-saycat');
+  $('#say-note').textContent = state.say.text.trim() ? '把这句展开写' : '写一篇手记';
+}
+const setSay = patch => { Object.assign(state.say, patch); writePref('say', state.say); renderSay(); };
+const openSay = open => { $('#say-more').hidden = !open; };
+let saying = false;
+async function saveSay() {
+  const title = state.say.text.trim(), date = state.say.date || todayKey(), today = todayKey();
+  if (!title) { $('#say-text').focus(); return null; }
+  if (saying) return null;
+  saying = true;
+  if (!state.say.id) setSay({ id: uid() });   // 没收到回音再点一次：还是同一条，不会变成两条
+  const a = newAnn({ id: state.say.id, title, date, group: state.say.group, life: false, countdown: date > today });
+  const ok = await putLine(a);
+  saying = false;
+  if (!ok) return null;
+  setSay({ text: state.say.text.trim() === title ? '' : state.say.text, date: '', id: '' });
+  if (!inDGroups(a)) state.dgroups = [];
+  if (date > today) toast('已记下。以后的日子在“今日”的倒数日里', 4000);
+  else state.dsel = a.id;
+  return state.days.find(x => x.id === a.id);
+}
+async function submitSay() {
+  const a = await saveSay();
+  if (!a) return;
+  render();
+  const el = document.querySelector(`[data-ann="${a.id}"]`);
+  if (el) el.scrollIntoView({ block: 'center' });
+  $('#say-text').focus({ preventScroll: true });
+}
+// 手机键盘弹出来时，把输入框推到键盘上面
+if (window.visualViewport) {
+  const fit = () => {
+    const vv = window.visualViewport, h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    document.documentElement.style.setProperty('--kb', (vv.scale === 1 && h > 80 ? Math.round(h) : 0) + 'px');
+  };
+  window.visualViewport.addEventListener('resize', fit);
+  window.visualViewport.addEventListener('scroll', fit);
+}
+
 // 一格一格的时间：格子太多时自动换成每格一周 / 一个月 / 一年
 const UNITS = [[1, '一天'], [7, '一周'], [30.4375, '一个月'], [365.25, '一年']];
 function gridHTML(a, i, today) {
@@ -1011,7 +1212,49 @@ function annEntriesHTML(a) {
     ${linked.map(e => `<button type="button" class="d-entry" data-openentry="${e.id}"><span class="ann-sub">${entryTime(e)}</span><span class="td-title">${esc(entryLabel(e))}</span></button>`).join('')}
   </section>`;
 }
+// 手记的内容：阅读页和时间轴右栏共用。pick：正文变成一句一句，点了就放到时间轴上
+function entryInner(e, h = 'h1') {
+  const pick = state.pick === e.id, on = new Set(state.days.filter(a => (a.entries || []).includes(e.id)).map(a => a.src).filter(Boolean));
+  const body = !e.body.trim() ? '' : pick
+    ? `<div class="rd-body">${plainText(previewText(e)).split('\n').map(l => sentences(l).map(t => t.trim()).filter(Boolean).map(t => `<button type="button" class="sent" data-sent="${esc(t)}" data-id="${e.id}" aria-pressed="${on.has(t)}">${esc(t)}</button>`).join('')).join('\n')}</div>`
+    : `<div class="rd-body">${richText(e.body.trim(), true)}</div>`;
+  return `${e.title ? `<${h} class="rd-title">${esc(e.title)}</${h}>` : ''}${body}
+    ${e.photos.length ? `<div class="rd-photos n${Math.min(e.photos.length, 3)}">${e.photos.map(p => `<img data-photo="${p}" data-zoom="1" alt="日记照片">`).join('')}</div>` : ''}
+    ${e.audios.length ? `<div class="audio-list">${audiosHTML(e.audios, false)}</div>` : ''}
+    ${e.links.length ? `<div class="link-list">${linksHTML(e.links, false)}</div>` : ''}`;
+}
+// 手记下面的“在时间轴上”：这篇在时间轴上是哪几句，可以上色、从正文里挑句子
+function axisBlockHTML(e) {
+  const anns = state.days.filter(a => (a.entries || []).includes(e.id)).sort((x, y) => x.date.localeCompare(y.date) || (x.createdAt || '').localeCompare(y.createdAt || ''));
+  const onShow = state.shows.some(s => attended(s) && s.entries.includes(e.id)), inks = catInks(), auto = noteGroup(e);
+  const row = a => `<div class="ax-row"><button type="button" class="ax-t" data-axopen="${a.id}" aria-expanded="${state.axOpen === a.id}"${inks.get(dayGroupOf(a)) || ''}>${esc(a.title)}</button>${state.axOpen === a.id
+    ? `<div class="tl-acts">${catPicksHTML(dayGroupOf(a), 'data-linecat', ` data-id="${a.id}"`)}<div class="tl-btns"><button type="button" data-lineedit="${a.id}">编辑</button><button type="button" data-goann="${a.id}">在时间轴里看</button></div></div>` : ''}</div>`;
+  return `<section class="rd-anns ax"><p class="d-label">在时间轴上</p>
+    ${anns.map(row).join('')}
+    ${!anns.length && !onShow ? `<p class="ax-t"${inks.get(auto) || ''}>${auto ? '' : '✎ '}${esc(axisLabel(e))}</p><p class="muted">${auto ? '颜色来自标签。' : ''}选一个分类，它就是那天的一件事：</p>${catPicksHTML(auto, 'data-promote', ` data-id="${e.id}"`)}` : ''}
+    ${e.body.trim() ? `<button type="button" class="btn ghost small" data-pickfrom="${e.id}">${state.pick === e.id ? '挑好了' : '从正文里挑几句'}</button>` : ''}
+    ${state.pick === e.id ? '<p class="muted">点正文里的句子，每句是时间轴上的一条；再点一次取消。</p>' : ''}
+  </section>`;
+}
+const entryBlockHTML = e => `<section class="d-note-full reader"><div class="td-row"><p class="d-label">${entryTime(e)}</p><span><button type="button" class="text-btn" data-openentry="${e.id}">单独打开</button><button type="button" class="text-btn" data-editentry="${e.id}">编辑手记</button></span></div>${entryInner(e, 'h4')}</section>`;
+// 右栏里只看一篇没有对应事件的手记（电脑）
+const entryDetailHTML = e => `<article class="d-detail" aria-label="${ariaLabel(e)}">${entryBlockHTML(e)}${axisBlockHTML(e)}</article>`;
+// 一句话的详情：没有倒数日 / 纪念日这些标记的，先看内容和手记，天数和时间节点收起来
+const isPlainLine = a => !a.birthday && !a.countdown && !a.memorial && !a.life && a.repeat !== 'yearly';
+function lineDetailHTML(a) {
+  const today = todayKey(), i = dayInfo(a, today), linked = linkedEntries(a);
+  return `<article class="d-detail" aria-label="${esc(annName(a))}">
+    ${isPhone() ? '<button type="button" class="btn ghost back-link" id="ann-back">← 返回</button>' : ''}
+    <p class="d-label">${fmtFull(a.date)}</p>
+    <div class="d-head ln-head"><h3${catInks().get(dayGroupOf(a)) || ''}>${esc(a.title)}</h3><button type="button" class="btn" id="ann-edit">编辑</button></div>
+    ${linked.length ? '' : lineActsHTML(a, false)}
+    ${a.note ? `<p class="d-note">${esc(a.note)}</p>` : ''}
+    ${linked.map(entryBlockHTML).join('')}
+    ${i.mode === 'since' && i.days ? `<details class="d-days" ${state.dAllMarks ? 'open' : ''}><summary>已经 ${fmtN(i.days)} 天</summary>${gridHTML(a, i, today)}${marksHTML(a, today)}</details>` : ''}
+  </article>`;
+}
 function annDetailHTML(a) {
+  if (isPlainLine(a)) return lineDetailHTML(a);
   const today = todayKey(), i = dayInfo(a, today);
   const lines = [];
   if (i.mode === 'since') {
@@ -1039,42 +1282,37 @@ function annDetailHTML(a) {
     <div class="d-lines">${lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>
     ${a.note ? `<p class="d-note">${esc(a.note)}</p>` : ''}
     ${annEntriesHTML(a)}
+    ${!a.birthday && !linkedEntries(a).length ? `<p class="lv-jump"><button type="button" class="slot-write" data-linewrite="${a.id}">写一篇手记 →</button></p>` : ''}
     ${i.mode !== 'until' ? marksHTML(a, today) : ''}
   </article>`;
 }
 function renderDList() {
-  const today = todayKey();
-  const groups = dayGroups();
+  const groups = dayGroups(), inks = catInks();
   state.dgroups = state.dgroups.filter(g => groups.includes(g));
-  const inGroup = inDGroups;
-  const gone = allDays().filter(a => inGroup(a) && a.date <= today)
-    .sort((x, y) => y.date.localeCompare(x.date) || (x.createdAt || '').localeCompare(y.createdAt || ''));
+  const gone = axisItems().filter(inDGroups);
   setTitle(state.dgroups.length ? state.dgroups.join(' + ') : '时间轴', `${gone.length} 条`);
   // 从“今日”点进来的以后的日子也能看详情，只是不在列表里
-  let sel = annById(state.dsel);
-  if (!sel || !inGroup(sel)) { sel = gone[0] || null; state.dsel = sel ? sel.id : null; }
+  let sel = axisById(state.dsel);
+  if (!sel || !inDGroups(sel)) { sel = gone[0] || null; state.dsel = sel ? sel.id : null; }
   const phone = isPhone();
-  const detail = a => a.show ? showDetailHTML(showById(a.show), 'days') : annDetailHTML(a);
+  const detail = a => a.show ? showDetailHTML(showById(a.show), 'days') : a.entry ? entryDetailHTML(state.entries.find(e => e.id === a.entry)) : annDetailHTML(a);
   if (phone && state.dopen && sel) { $('#timeline').innerHTML = detail(sel); return; }
   state.dopen = false;
-  // 分类：可以多选；电脑上按住拖动、手机上长按拖动可以排序
-  const chips = groups.length ? `<div class="chips" role="group" aria-label="分类" data-sort-zone="dgroup" data-zone-id="">
+  // 分类表：可以多选；电脑上按住拖动、手机上长按拖动可以排序
+  const legend = `<div class="cat-row legend" role="group" aria-label="分类" data-sort-zone="dgroup" data-zone-id="">
     <button type="button" data-dgroup="" aria-pressed="${!state.dgroups.length}">全部</button>
-    ${groups.map(g => `<button type="button" data-dgroup="${esc(g)}" data-sort-kind="dgroup" data-sort-id="${esc(g)}" aria-pressed="${state.dgroups.includes(g)}" title="可以多选；按住拖动排序">${esc(g)}</button>`).join('')}</div>` : '';
-  const selId = phone ? null : state.dsel;
-  let rows = '';
-  if (gone.length) {
-    let tl = '', day = '', items = [];
-    for (const a of gone) {
-      if (a.date !== day) { if (items.length) tl += tlDayHTML(day, items, selId); day = a.date; items = []; }
-      items.push(a);
-    }
-    tl += tlDayHTML(day, items, selId);
-    rows = `<ol class="tl">${tl}</ol>`;
-  } else {
-    rows = `<div class="empty"><p>${!state.days.length ? '还没有记下任何日子。' : state.dgroups.length ? '这个分类里还没有过去的日子。' : '还没有过去的日子。以后的日子在“今日”的倒数日里。'}</p><button type="button" class="btn" id="ann-new">记一个日子</button></div>`;
+    ${groups.map(g => `<button type="button" data-dgroup="${esc(g)}" data-sort-kind="dgroup" data-sort-id="${esc(g)}"${inks.get(g)} aria-pressed="${state.dgroups.includes(g)}" title="可以多选；按住拖动排序">${esc(g)}</button>`).join('')}</div>
+    <p class="tl-tools"><button type="button" class="link-btn" id="edit-dcats">编辑分类</button><button type="button" class="link-btn" id="axis-notes">${state.axisNotes ? '隐藏' : '显示'}单独的手记 ✎</button></p>`;
+  const selId = phone ? null : state.dsel, ids = new Set(state.entries.map(e => e.id));
+  let rows = '', year = '';
+  for (let i = 0; i < gone.length;) {
+    const day = gone[i].date, items = [];
+    while (i < gone.length && gone[i].date === day) items.push(gone[i++]);
+    if (day.slice(0, 4) !== year) { year = day.slice(0, 4); rows += `${rows ? '</ol>' : ''}<h3 class="tl-year">${year}</h3><ol class="tl">`; }
+    rows += tlDayHTML(day, items, selId, inks, ids);
   }
-  const listHTML = `<div class="d-list">${chips}${rows}</div>`;
+  rows = rows ? rows + '</ol>' : `<div class="empty"><p>${state.dgroups.length ? '这个分类里还没有过去的日子。' : '还没有记下任何事。写一句今天发生了什么吧。'}</p></div>`;
+  const listHTML = `<div class="d-list">${legend}${rows}</div>`;
   $('#timeline').innerHTML = phone ? listHTML : `<div class="d-split">${listHTML}<div class="d-side">${sel ? detail(sel) : ''}</div></div>`;
 }
 
@@ -1359,6 +1597,7 @@ function openAnnEditor(a, isNew) {
     <label class="dialog-label" for="af-group">分类</label>
     <input id="af-group" class="dialog-input" list="af-groups" value="${esc(dayGroupOf(a))}" placeholder="比如：英国、攀岩、DDL" autocomplete="off">
     <datalist id="af-groups">${dayGroups().map(g => `<option value="${esc(g)}">`).join('')}</datalist>
+    <div id="af-cats">${catPicksHTML(dayGroupOf(a), 'data-afcat')}</div>
     <label class="af-check"><input type="checkbox" id="af-repeat" ${a.repeat === 'yearly' ? 'checked' : ''}> 每年重复</label>
     <div class="af-flags" role="group" aria-label="标记">
       <label class="af-check"><input type="checkbox" id="af-countdown" ${a.countdown ? 'checked' : ''}> 倒数日</label>
@@ -1436,6 +1675,7 @@ async function saveAnn() {
   }
   const i = state.days.findIndex(x => x.id === a.id);
   if (i >= 0) state.days[i] = a; else state.days.push(a);
+  if (ed.fromSay) setSay({ text: '', date: '', id: '' });   // 从“记一句”点“更多”进来的：存好了才清空
   closeAnnEditor();
   if (state.dview === 'list') { state.dsel = a.id; if (!inDGroups(a)) state.dgroups = []; }
   render();
@@ -1562,7 +1802,7 @@ async function saveLife() {
    两个页面：现场（电脑上左边列表、右边详情）/ 统计
    ============================================================ */
 const LVIEWS = [{ id: 'list', label: '现场' }, { id: 'stats', label: '统计' }];
-const LIVE_GROUP = '现场';
+const LIVE_GROUP = '演出';   // 时间轴上演出的分类（v0.18 前叫“现场”，旧数据里的“现场”也算这一类）
 const SHOW_EMOJI = '🎭';
 const SHOW_PICKS = ['🎭', '🎵', '🎸', '🎤', '🎻', '🎹', '🥁', '🎷', '💃', '🎪', '🎶', '✨'];
 const SHOW_LISTS = { tags: '标签', cast: '阵容', guests: '嘉宾', brands: '厂牌', friends: '同行好友' };
@@ -1663,14 +1903,14 @@ const fmtMoney = n => (Math.round(n * 100) / 100).toLocaleString('zh-CN', { mini
 const sortedShows = () => [...state.shows].sort((x, y) => y.date.localeCompare(x.date) || (y.createdAt || '').localeCompare(x.createdAt || ''));
 const agoText = (k, today = todayKey()) => { const n = dayDiff(k, today); return n === 0 ? '今天' : n > 0 ? `${fmtN(n)} 天前` : `还有 ${fmtN(-n)} 天`; };
 
-// 演出在时间轴上的样子：分类都是“现场”；以后的演出算倒数日
+// 演出在时间轴上的样子：分类都是“演出”；以后的演出算倒数日
 function showItem(s) {
   const k = showDay(s);
   return { id: 'show:' + s.id, show: s.id, title: showName(s), emoji: s.emoji, date: k, group: LIVE_GROUP, repeat: 'none',
     countdown: k > todayKey(), memorial: false, life: false, note: '', remind: null, remindSeen: '', entries: s.entries, createdAt: s.createdAt };
 }
-// 时间轴上算哪一类：自己记的日子如果用了和现场同名的细分类（比如“音乐剧”），也归到“现场”（只是显示，不改数据）
-const dayGroupOf = a => a.group && state.shows.some(s => s.category === a.group) ? LIVE_GROUP : a.group || '';
+// 时间轴上算哪一类：自己记的日子如果用了和现场同名的细分类（比如“音乐剧”），也归到“演出”（只是显示，不改数据）；时间轴自己有的分类不受影响
+const dayGroupOf = a => !a.group ? '' : baseCats().some(c => c.name === a.group) ? a.group : a.group === '现场' || state.shows.some(x => x.category === a.group) ? LIVE_GROUP : a.group;
 const inDGroups = a => !state.dgroups.length || state.dgroups.includes(dayGroupOf(a));
 
 // 以前填过的值，按用得多少排：输入时提示，免得同一个名字写成两种
@@ -1717,8 +1957,8 @@ async function changeLiveItem(kind, name, to) {
   const { label, order, sel } = LIVE_EDIT[kind];
   const swap = list => [...new Set(list.map(g => g === name ? to : g).filter(Boolean))];
   const touched = state.shows.filter(s => liveHas(kind, s, name)).map(s => kind === 'lcat' ? { ...s, category: to } : { ...s, tags: swap(s.tags) });
-  // 自己记的日子里用了同名分类、一直显示在“现场”的：记成“现场”，免得改名后又单独冒出来
-  const days = kind === 'lcat' ? state.days.filter(a => a.group === name).map(a => ({ ...a, group: LIVE_GROUP })) : [];
+  // 自己记的日子里用了同名分类、一直显示在“演出”的：记成“演出”，免得改名后又单独冒出来
+  const days = kind === 'lcat' ? state.days.filter(a => a.group === name && dayGroupOf(a) === LIVE_GROUP).map(a => ({ ...a, group: LIVE_GROUP })) : [];
   try {
     if (days.length) await Store.putMany('anniversaries', days);
     await Store.putMany('shows', touched);
@@ -1854,6 +2094,7 @@ function showDetailHTML(s, ctx) {
     ${songs.length ? `<section class="lv-songs"><p class="d-label">歌单 · ${songs.length} 首</p><ol>${songs.map(x => `<li>${esc(x)}</li>`).join('')}</ol></section>` : ''}
     ${s.note ? `<p class="d-note">${esc(s.note)}</p>` : ''}
     ${annEntriesHTML({ entries: s.entries })}
+    ${linkedEntries(s).length ? '' : `<p class="lv-jump"><button type="button" class="slot-write" data-showwrite="${s.id}">写这场的手记 →</button></p>`}
     ${ctx === 'days' ? `<p class="lv-jump"><button type="button" class="slot-write" data-goshow="${s.id}">在“现场”里看 →</button></p>` : ''}
   </div></article>`;
 }
@@ -2248,9 +2489,11 @@ function renderMain() {
   const journal = state.section === 'journal', live = state.section === 'live';
   const reading = journal && state.page === 'journal' && !!state.reading;
   const newLabel = journal ? '写一篇' : live ? '记一场' : '记一个日子';
-  $('#new-btn').hidden = journal && reading;
+  const axis = state.section === 'days' && state.dview === 'list';   // 时间轴列表用“记一句”，不用＋
+  renderSay();
+  $('#new-btn').hidden = journal ? reading : axis;
   $('#new-btn').textContent = newLabel;
-  $('#fab').hidden = journal ? reading : live ? state.lopen : state.dopen;
+  $('#fab').hidden = journal ? reading : live ? state.lopen : axis || state.dopen;
   $('#fab').textContent = '＋';
   $('#fab').setAttribute('aria-label', journal ? '写一篇日记' : newLabel);
   $('#rd-back').hidden = !reading;
@@ -2328,10 +2571,18 @@ function openReader(id) {
   if (!state.entries.some(x => x.id === id)) return;
   closeMPanel();
   if (!state.reading) state.listScroll = state.readFrom ? state.scrolls.journal || 0 : mainScroll();   // 从别的板块打开的：用手记自己上次的位置
-  state.reading = id;
+  state.reading = id; state.pick = state.axOpen = null;
   renderMain();
   setMainScroll(0);
   $('#rd-back').focus({ preventScroll: true });
+}
+// 从时间轴 / 现场打开手记的阅读页；“← 返回”回到原来的地方
+function openFromDays(id) {
+  state.readFrom = state.section === 'live' ? 'live' : 'days';
+  if (state.reading) state.scrolls.journal = state.listScroll;      // 手记那边原来开着另一篇：之后回到列表的位置
+  else if (state.page !== 'journal') state.scrolls.journal = 0;
+  state.section = 'journal'; state.page = 'journal'; state.reading = null;
+  renderSide(); openReader(id);
 }
 function closeReader() {
   if (state.readFrom === 'days' || state.readFrom === 'live') {   // 从时间轴 / 现场详情打开的手记：回到原来的板块
@@ -2355,16 +2606,11 @@ function renderReader() {
   const nb = state.notebooks.length > 1 ? nbById(e.notebookId) : null;
   setTitle(`${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`, `${WEEK[d.getDay()]} · ${pad(d.getHours())}:${pad(d.getMinutes())}${nb ? ' · #' + nb.name : ''}`);
   $('#banner-slot').innerHTML = '';
-  const anns = state.days.filter(a => (a.entries || []).includes(e.id)).sort((x, y) => x.date.localeCompare(y.date));
   const shows = state.shows.filter(s => s.entries.includes(e.id)).sort((x, y) => x.date.localeCompare(y.date));
   const tl = $('#timeline');
   tl.innerHTML = `<article class="reader" aria-label="${ariaLabel(e)}">
-    ${e.title ? `<h1 class="rd-title">${esc(e.title)}</h1>` : ''}
-    ${e.body.trim() ? `<div class="rd-body">${richText(e.body.trim(), true)}</div>` : ''}
-    ${e.photos.length ? `<div class="rd-photos n${Math.min(e.photos.length, 3)}">${e.photos.map(p => `<img data-photo="${p}" data-zoom="1" alt="日记照片">`).join('')}</div>` : ''}
-    ${e.audios.length ? `<div class="audio-list">${audiosHTML(e.audios, false)}</div>` : ''}
-    ${e.links.length ? `<div class="link-list">${linksHTML(e.links, false)}</div>` : ''}
-    ${anns.length ? `<div class="rd-anns"><p class="d-label">关联的时间轴</p>${anns.map(a => `<button type="button" class="rd-ann" data-goann="${a.id}">${a.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(a.emoji)}</span>` : ''}<span class="ann-main"><span class="td-title">${esc(annName(a))}</span><span class="ann-sub">${fmtFull(a.date)}</span></span></button>`).join('')}</div>` : ''}
+    ${entryInner(e)}
+    ${axisBlockHTML(e)}
     ${shows.length ? `<div class="rd-anns"><p class="d-label">关联的现场</p>${shows.map(s => `<button type="button" class="rd-ann" data-goshow="${s.id}">${s.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(s.emoji)}</span>` : ''}<span class="ann-main"><span class="td-title">${esc(showPlace(s))}</span><span class="ann-sub">${showWhen(s)}${s.status ? ' · ' + SHOW_STATUS[s.status] : ''}</span></span></button>`).join('')}</div>` : ''}
     <div class="sheet-foot"><span>${countWords(e.title + ' ' + e.body)} 字</span><span>${e.updatedAt ? '上次修改 ' + fmtEdited(e.updatedAt) : ''}</span></div>
   </article>`;
@@ -2379,8 +2625,8 @@ function newEntry(date) {
     createdAt: new Date().toISOString(), updatedAt: null,
   };
 }
-// fromReader：从阅读页点“编辑”进来的，完成后回到阅读页。draft：从草稿箱打开的
-function openEditor(entry, isNew, fromReader = false, draft = null) {
+// fromReader：从阅读页点“编辑”进来的，完成后回到阅读页。draft：从草稿箱打开的。link：先关联好的 { anns, shows }
+function openEditor(entry, isNew, fromReader = false, draft = null, link = null) {
   closeMPanel();
   if (!fromReader) state.reading = null;
   const anns = state.days.filter(a => (a.entries || []).includes(entry.id)).map(a => a.id);
@@ -2388,6 +2634,7 @@ function openEditor(entry, isNew, fromReader = false, draft = null) {
   state.editing = { e: JSON.parse(JSON.stringify(entry)), isNew, fromReader, added: [], removed: [], addedMedia: [], removedMedia: [], hash: null, sug: [], anns, annsOrig: [...anns], shows, showsOrig: [...shows],
     local: [], pending: [], base: entry.updatedAt || null, attempts: [], draft };   // 草稿用：本机有的照片、还没上传的照片、改的是云端哪一版、发过哪几次
   if (draft) for (const k of ['added', 'removed', 'addedMedia', 'removedMedia', 'anns', 'annsOrig', 'shows', 'showsOrig', 'local', 'pending', 'base', 'attempts']) state.editing[k] = JSON.parse(JSON.stringify(draft[k]));
+  if (link) { state.editing.anns.push(...link.anns || []); state.editing.shows.push(...link.shows || []); }   // 从一句话 / 一场演出展开写的：发布时连回去
   state.editing.first = state.editing.saved = edKey(state.editing);
   state.editing.unlock = holdLock(entry.id);
   renderEditor();
@@ -3177,6 +3424,7 @@ async function deleteNotebook(id) {
 function tagDialog(tag) {
   if (!tag) return;
   const n = state.entries.filter(e => e.tags.includes(tag.id)).length;
+  const curCat = noteGroup({ tags: [tag.id] });
   const box = $('#confirm');
   box.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="tg-msg">
     <p id="tg-msg">标签 <span class="htag">#${esc(tag.name)}</span>，用在 ${n} 篇日记里。</p>
@@ -3184,6 +3432,8 @@ function tagDialog(tag) {
     <input id="tg-name" class="dialog-input" value="${esc(tag.name)}" autocomplete="off">
     ${tagGroups().length ? `<label class="dialog-label" for="tg-group">分组</label>
     <select id="tg-group" class="dialog-input"><option value="">不分组</option>${tagGroups().map(g => `<option value="${g.id}" ${groupOfTag(tag) === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>` : ''}
+    <label class="dialog-label" for="tg-cat">有这个标签的手记，在时间轴上算哪一类</label>
+    <select id="tg-cat" class="dialog-input"><option value="">不上色</option>${dayGroups().map(g => `<option value="${esc(g)}" ${curCat === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
     <div class="row"><button type="button" class="text-btn danger" id="tg-del">删除这个标签</button><span class="grow"></span>
       <button type="button" class="btn ghost" id="tg-no">取消</button><button type="button" class="btn" id="tg-save">保存</button></div></div>`;
   box.hidden = false;
@@ -3197,8 +3447,11 @@ function tagDialog(tag) {
   $('#tg-no').onclick = close;
   box.onclick = ev => { if (ev.target === box) close(); };
   $('#tg-save').onclick = async () => {
-    const name = $('#tg-name').value, gid = $('#tg-group') ? $('#tg-group').value : groupOfTag(tag);
+    const name = $('#tg-name').value, gid = $('#tg-group') ? $('#tg-group').value : groupOfTag(tag), cat = $('#tg-cat').value;
     close();
+    if (cat !== curCat) {
+      try { await Store.put('tags', { ...tag, dayGroup: cat }); tag.dayGroup = cat; } catch (err) { toast('没能保存，可能是网络断了'); }
+    }
     if (gid !== groupOfTag(tag)) {
       try { await Store.put('tags', { ...tag, groupId: gid }); tag.groupId = gid; } catch (err) { toast('没能换分组，可能是网络断了'); }
     }
@@ -3495,7 +3748,7 @@ function switchSection(name) {
   closeMPanel();
   if (name === state.section) {
     if (name === 'journal') goJournal();
-    else if (name === 'days') { state.dview = 'today'; state.dopen = false; state.lifeAge = null; }
+    else if (name === 'days') { state.dview = 'list'; state.dopen = false; state.lifeAge = null; }
     else { state.lview = 'list'; state.lopen = false; }
     render(); scrollTop(); return;
   }
@@ -3519,6 +3772,7 @@ document.addEventListener('click', async ev => {
 
   // 纪念日：编辑小纸
   if (state.dEditing) {
+    if (t.matches('[data-afcat]')) { const g = $('#af-group'), v = t.dataset.afcat; g.value = g.value === v ? '' : v; $('#af-cats').innerHTML = catPicksHTML(g.value, 'data-afcat'); return; }
     if (t.matches('[data-pick]')) { $('#af-emoji').value = t.dataset.pick; return; }
     if (t.id === 'af-save') return saveAnn();
     if (t.id === 'lf-save') return saveLife();
@@ -3586,27 +3840,85 @@ document.addEventListener('click', async ev => {
   if (t.matches('[data-dgroup]')) {   // 分类可以多选，再点一次取消
     const g = t.dataset.dgroup;
     state.dgroups = !g ? [] : state.dgroups.includes(g) ? state.dgroups.filter(x => x !== g) : [...state.dgroups, g];
-    state.dsel = null; renderMain(); return;
+    state.dsel = null; state.dline = null; renderMain(); return;
   }
+  // 时间轴：一句话
+  if (t.matches('[data-saycat]')) { setSay({ group: state.say.group === t.dataset.saycat ? '' : t.dataset.saycat }); $('#say-text').focus({ preventScroll: true }); return; }
+  if (t.matches('[data-sayday]')) { setSay({ date: t.dataset.sayday === todayKey() ? '' : t.dataset.sayday }); openSay(true); $('#say-text').focus({ preventScroll: isPhone() }); return; }
+  if (t.id === 'say-full') { openAnnEditor(newAnn({ ...(state.say.id ? { id: state.say.id } : {}), title: state.say.text.trim(), date: state.say.date || todayKey(), group: state.say.group, life: false, countdown: (state.say.date || '') > todayKey() }), true); state.dEditing.fromSay = true; return; }
+  if (t.id === 'say-note') {
+    if (!state.say.text.trim()) { const day = state.say.date || todayKey(); setSay({ date: '' }); return openEditor(newEntry(dayTime(day)), true); }
+    const a = await saveSay();
+    if (a) { render(); writeFrom(a); }
+    return;
+  }
+  if (t.id === 'edit-dcats') return openTagEditor('dcat');
+  if (t.id === 'add-dcat') return catDialog('');
+  if (t.matches('[data-catitem]')) return catDialog(t.dataset.catitem);
+  if (t.id === 'axis-notes') { state.axisNotes = !state.axisNotes; writePref('axisNotes', state.axisNotes); render(); return; }
+  if (t.matches('[data-linecat]')) {
+    const a = state.days.find(x => x.id === t.dataset.id), g = t.dataset.linecat;
+    if (a && await putLine({ ...a, group: dayGroupOf(a) === g ? '' : g })) { if (!inDGroups(annById(a.id))) state.dgroups = []; render(); }
+    return;
+  }
+  if (t.matches('[data-linewrite]')) { const a = state.days.find(x => x.id === t.dataset.linewrite); if (a) { state.dline = null; writeFrom(a); } return; }
+  if (t.matches('[data-lineedit]')) { const a = annById(t.dataset.lineedit); if (a) openAnnEditor(a, false); return; }
+  if (t.matches('[data-linego]')) { state.dscroll = mainScroll(); state.dsel = t.dataset.linego; state.dopen = true; state.dAllMarks = false; renderMain(); scrollTop(); return; }
+  if (t.matches('[data-linedel]')) {
+    const a = state.days.find(x => x.id === t.dataset.linedel);
+    if (!a || !await askConfirm(`删除“${annName(a)}”？删除后无法恢复。`, '删除')) return;
+    if (await removeLine(a)) { state.dline = null; render(); toast('已删除'); }
+    return;
+  }
+  if (t.matches('[data-showwrite]')) {
+    const s = showById(t.dataset.showwrite);
+    if (s) openEditor({ ...newEntry(showDay(s) === todayKey() ? undefined : showDay(s) + 'T23:00'), title: '' }, true, false, null, { shows: [s.id] });
+    return;
+  }
+  // 手记在时间轴上：上色、挑句子
+  if (t.matches('[data-axopen]')) { state.axOpen = state.axOpen === t.dataset.axopen ? null : t.dataset.axopen; renderMain(); return; }
+  if (t.matches('[data-pickfrom]')) { state.pick = state.pick === t.dataset.pickfrom ? null : t.dataset.pickfrom; renderMain(); return; }
+  if (t.matches('[data-promote], [data-sent]')) {
+    const e = state.entries.find(x => x.id === t.dataset.id), src = t.dataset.sent;
+    if (!e || t.disabled) return;
+    t.disabled = true;
+    const old = src && state.days.find(a => a.src === src && (a.entries || []).includes(e.id));
+    let ok;
+    if (old) {
+      if ((old.title !== trimEnd(src) || old.note || !isPlainLine(old)) && !await askConfirm(`这一句后来改过（“${annName(old)}”），要从时间轴删除吗？手记不受影响。`, '删除')) { t.disabled = false; return; }
+      ok = await removeLine(old);
+    } else {
+      const a = newAnn({ title: src ? trimEnd(src) : axisLabel(e), date: e.date.slice(0, 10), group: src ? noteGroup(e) : t.dataset.promote, life: false, entries: [e.id], ...(src ? { src } : {}) });
+      ok = await putLine(a);
+      if (ok) { state.axOpen = src ? a.id : null; if (state.dsel === 'entry:' + e.id && !src) state.dsel = a.id; }
+    }
+    if (ok) render(); else t.disabled = false;
+    return;
+  }
+  if (t.matches('[data-editentry]')) { const e = state.entries.find(x => x.id === t.dataset.editentry); if (!e) return; if (state.drafts.some(d => d.id === e.id)) return openDraft(e.id, true); return openEditor(e, false, true); }
   if (t.matches('[data-ann]')) {
-    state.dsel = t.dataset.ann; state.dAllMarks = false;
+    const a = axisById(t.dataset.ann);
+    if (!a) return;
+    state.pick = state.axOpen = null;
+    if (isPhone()) {   // 手机：有一篇手记的直接看全文；普通的一句点开操作；其他的（倒数日、演出……）看详情
+      const linked = a.show ? [] : linkedEntries(a);
+      if (a.entry || (linked.length === 1 && isPlainLine(a))) return openFromDays(linked[0].id);
+      if (!a.show && isPlainLine(a) && !linked.length) { state.dline = state.dline === a.id ? null : a.id; renderMain(); return; }
+      state.dscroll = mainScroll();
+    }
+    state.dsel = a.id; state.dAllMarks = false;
     if (isPhone()) { state.dopen = true; renderMain(); scrollTop(); } else render();   // render：侧栏日历也要圈出这一天
     return;
   }
   if (t.matches('[data-goann]')) return goAnn(t.dataset.goann);
-  if (t.id === 'ann-back') { state.dopen = false; renderMain(); return; }
+  if (t.id === 'ann-back') { state.dopen = false; renderMain(); setMainScroll(state.dscroll); return; }
   if (t.id === 'ann-edit') { const a = annById(state.dsel); if (a) openAnnEditor(a, false); return; }
   if (t.id === 'ann-new') return openAnnEditor(newAnn({ ...(t.dataset.life ? { life: true } : {}), ...(t.dataset.date ? { date: t.dataset.date } : {}) }), true);
   if (t.id === 'toggle-marks') { state.dAllMarks = !state.dAllMarks; renderMain(); return; }
   if (t.id === 'life-settings') return openLifeSettings();
   if (t.matches('[data-lifeage]')) { state.lifeAge = +t.dataset.lifeage; renderMain(); return; }
   if (t.matches('[data-openentry]')) {   // 从时间轴打开关联的手记；“← 返回”回到时间轴
-    const id = t.dataset.openentry;
-    state.readFrom = state.section === 'live' ? 'live' : 'days';
-    if (state.reading) state.scrolls.journal = state.listScroll;      // 手记那边原来开着另一篇：之后回到列表的位置
-    else if (state.page !== 'journal') state.scrolls.journal = 0;
-    state.section = 'journal'; state.page = 'journal'; state.reading = null;
-    renderSide(); openReader(id); return;
+    return openFromDays(t.dataset.openentry);
   }
   if (t.matches('[data-dcal]')) {
     const [y, m] = state.dcalMonth.split('-').map(Number);
@@ -3622,7 +3934,7 @@ document.addEventListener('click', async ev => {
     state.section = 'journal'; goJournal(); state.view = 'timeline'; state.day = k; state.calMonth = k.slice(0, 7);
     render(); scrollTop(); return;
   }
-  if (t.matches('[data-theme-pick]')) { writePref('theme', t.dataset.themePick); applyTheme(); return; }
+  if (t.matches('[data-theme-pick]')) { writePref('theme', t.dataset.themePick); applyTheme(); if (state.loaded) renderMain(); return; }
   if (t.id === 'cal-emoji') { state.calEmoji = !state.calEmoji; writePref('calEmoji', state.calEmoji); renderCalendar(); return; }
 
   // 阅读页
@@ -3813,12 +4125,17 @@ $('#editor').addEventListener('mousedown', ev => {
   else if (state.dEditing) cancelAnnEditor();
   else if (state.editTags) closeTagEditor();
 });
+$('#say-form').addEventListener('submit', ev => { ev.preventDefault(); submitSay(); });
+$('#say-text').addEventListener('focus', () => openSay(true));
+document.addEventListener('pointerdown', ev => { if (!ev.target.closest('#say, .tl-date') && !state.say.text) openSay(false); });
 $('#lightbox').addEventListener('click', () => { $('#lightbox').hidden = true; });
 
 document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.id === 'search') { state.query = t.value; goJournal(); renderMain(); renderCalendar(); return; }
   if (t.id === 'tag-search') { state.tagQuery = t.value; renderSide(); return; }
+  if (t.id === 'say-text') { setSay({ text: t.value }); return; }
+  if (t.id === 'af-group') { $('#af-cats').innerHTML = catPicksHTML(t.value.trim(), 'data-afcat'); return; }
   if (t.id === 'af-title') { fitAnnTitle(); return; }
   if (t.id === 'live-search') {   // 搜索框在侧栏：只换列表，不动输入框
     state.lquery = t.value;
@@ -3856,6 +4173,7 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', async ev => {
   const t = ev.target;
+  if (t.id === 'say-date') { setSay({ date: t.value === todayKey() ? '' : t.value }); return; }
   if (state.dEditing && (state.dEditing.kind === 'ann' || state.dEditing.kind === 'show')) {
     const ed = state.dEditing;
     if (t.matches('[data-lkentry]')) { if (t.checked) ed.sel.add(t.dataset.lkentry); else ed.sel.delete(t.dataset.lkentry); return; }
@@ -3962,7 +4280,7 @@ document.addEventListener('keydown', ev => {
     else if (!mod && ev.key.toLowerCase() === 'e') { ev.preventDefault(); $('#rd-edit').click(); }
     return;
   }
-  if (!mod && ev.key.toLowerCase() === 'n') { ev.preventDefault(); $('#new-btn').click(); return; }
+  if (!mod && ev.key.toLowerCase() === 'n') { ev.preventDefault(); if (!$('#say').hidden) $('#say-text').focus(); else $('#new-btn').click(); return; }
   if (state.page === 'journal' && state.view !== 'timeline' && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) { ev.preventDefault(); shiftAnchor(ev.key === 'ArrowLeft' ? -1 : 1); return; }
   if (ev.key === 'Enter' && document.activeElement.classList.contains('entry')) document.activeElement.click();
 });

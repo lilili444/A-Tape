@@ -16,15 +16,15 @@
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
 <!-- 配色主题：在样式加载前先定好，打开时不会先闪一下默认颜色（选项和 app.js 里的 THEMES 对应） -->
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('journal:theme')) || 'paper'; } catch (e) {}</script>
-<link rel="stylesheet" href="style.css?v=0.17.0">
+<link rel="stylesheet" href="style.css?v=0.18.0">
 </head>
 <body>
 <div class="app">
   <!-- 电脑：左侧栏。手机：侧栏隐藏，各部分会被搬进顶部按钮打开的面板里 -->
   <aside class="side" id="side" aria-label="目录">
     <nav class="sections" id="sec-sections" aria-label="板块">
-      <button type="button" data-section="journal" aria-current="true">手记</button>
-      <button type="button" data-section="days" aria-current="false">时间轴</button>
+      <button type="button" data-section="days" aria-current="true">时间轴</button>
+      <button type="button" data-section="journal" aria-current="false">手记</button>
       <button type="button" data-section="live" aria-current="false">现场</button>
     </nav>
 
@@ -133,6 +133,20 @@
         <button type="button" class="btn" id="rd-edit" title="快捷键 E" hidden>编辑</button>
       </div>
       <div id="banner-slot"></div>
+      <!-- 时间轴：记一句。放在 #timeline 外面，列表刷新时不会打断正在打的字 -->
+      <div class="say" id="say" hidden>
+        <form id="say-form">
+          <label class="sr-only" for="say-text">记一句</label>
+          <input id="say-text" type="text" placeholder="今天发生了什么，一句话" autocomplete="off" enterkeyhint="done">
+          <button type="submit" class="btn">记下</button>
+        </form>
+        <div class="say-more" id="say-more" hidden>
+          <div id="say-cats"></div>
+          <div class="say-foot"><label class="sr-only" for="say-date">日期</label><input type="date" id="say-date">
+            <button type="button" class="link-btn" id="say-full" title="图标、倒数日、纪念日、提醒、备注">更多选项</button>
+            <button type="button" class="link-btn" id="say-note">写一篇手记</button></div>
+        </div>
+      </div>
       <div id="timeline"></div>
     </div>
   </main>
@@ -141,8 +155,8 @@
 
   <!-- 手机底部栏：切换三个板块，一直都在（写日记、编辑时被全屏的编辑页盖住） -->
   <nav class="tabbar" id="tabbar" aria-label="切换板块">
-    <button type="button" data-section="journal" aria-current="true">手记</button>
-    <button type="button" data-section="days" aria-current="false">时间轴</button>
+    <button type="button" data-section="days" aria-current="true">时间轴</button>
+    <button type="button" data-section="journal" aria-current="false">手记</button>
     <button type="button" data-section="live" aria-current="false">现场</button>
   </nav>
 </div>
@@ -168,10 +182,10 @@
 <div class="overlay lightbox" id="lightbox" hidden><img alt="照片大图"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="config.js?v=0.17.0"></script>
+<script src="config.js?v=0.18.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9"></script>
 <!-- 本地预览：网址后面加 ?mock 就用假数据，不连 Supabase（见 dev/mock.js） -->
 <script>if (/[?&]mock\b/.test(location.search)) document.write('<script src="dev/mock.js"><\/script>');</script>
-<script src="app.js?v=0.17.0"></script>
+<script src="app.js?v=0.18.0"></script>
 </body>
 </html>
