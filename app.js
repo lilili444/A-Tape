@@ -87,7 +87,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -558,6 +558,7 @@ function closeTagEditor() {
   renderSide();
 }
 function renderSide() {
+  bookDays = null;
   $('#side').classList.toggle('days-mode', state.section === 'days');
   $('#side').classList.toggle('live-mode', state.section === 'live');
   document.querySelectorAll('[data-section]').forEach(b => b.setAttribute('aria-current', String(b.dataset.section === state.section)));
@@ -1076,15 +1077,25 @@ function axisById(id) {
   return e ? entryItem(e, noteGroup(e)) : undefined;
 }
 /* ----- 日记本 = 人生的一个阶段（v1.1）：手记、时间轴上的话、演出共用 -----
-   自己选过的（notebookId）为准；没选过的，跟着它关联的手记；都没有就是 ''（只在“全部”里出现）。 */
+   每一条都一定属于某一本（v1.2）：自己选过的（notebookId）为准；没选过的跟着它关联的手记；
+   也没有手记的，看那段日子写的手记在哪一本（日期最近的一篇）。后两种只是显示时算出来的，不改数据，编辑保存后就固定下来。 */
+let bookDays = null;   // 算“最近的一篇”用的：[日期, 日记本]，按日期排好；每次刷新页面重新算
+function bookNear(day) {
+  if (!bookDays) bookDays = state.entries.filter(e => e.source !== 'day-note' && nbById(e.notebookId)).map(e => [e.date.slice(0, 10), e.notebookId]).sort((x, y) => x[0].localeCompare(y[0]));   // 备注转成的手记是程序放的，不拿来参考
+  let lo = 0, hi = bookDays.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (bookDays[m][0] < day) lo = m + 1; else hi = m; }
+  const after = bookDays[lo], before = bookDays[lo - 1], pick = !after ? before : !before ? after : dayDiff(before[0], day) < dayDiff(day, after[0]) ? before : after;
+  return pick ? pick[1] : defaultNotebookId();
+}
 const bookOf = a => {
+  if (a.birthday) return '';   // 生日不算在哪个阶段里
   if (a.notebookId && nbById(a.notebookId)) return a.notebookId;
   const e = linkedEntries(a)[0];
-  return e && nbById(e.notebookId) ? e.notebookId : '';
+  return e && nbById(e.notebookId) ? e.notebookId : bookNear(a.date.slice(0, 10));
 };
-// 新记的放进哪一本：正在看的那一本，没有就是默认的那一本
-const currentBook = () => (state.section === 'days' && nbById(state.dbook) ? state.dbook : nbById(state.prefs.defaultNotebook) ? state.prefs.defaultNotebook : '');
-const bookOptions = cur => `<option value="">不放进日记本</option>${sortedNotebooks().map(n => `<option value="${n.id}"${n.id === cur ? ' selected' : ''}>${esc(n.name)}</option>`).join('')}`;
+// 新记的放进哪一本：正在看的那一本；没有就是默认的那一本，补记以前的日子时看那段日子在哪一本
+const currentBook = (day = todayKey()) => state.section === 'days' && nbById(state.dbook) ? state.dbook : day < todayKey() ? bookNear(day) : defaultNotebookId();
+const bookOptions = cur => sortedNotebooks().map(n => `<option value="${n.id}"${n.id === cur ? ' selected' : ''}>${esc(n.name)}</option>`).join('');
 const bookField = (id, a) => `<label class="dialog-label" for="${id}">日记本（哪个阶段）</label><select id="${id}" class="dialog-input">${bookOptions(bookOf(a))}</select>`;
 // 时间轴上每一条有哪些标签：自己写的 + 展开的手记里的。返回 条目 → [tagId]
 function axisTagger() {
@@ -1098,6 +1109,7 @@ function axisTagCounts() {
 }
 // 选中的分类和标签都符合才显示
 function axisFilter() {
+  bookDays = null;
   const of = axisTagger();
   return a => { if (!inDGroups(a) || (state.dbook && bookOf(a) !== state.dbook)) return false; const tags = state.dtags.length ? of(a) : []; return state.dtags.every(t => tags.includes(t)); };
 }
@@ -1169,10 +1181,10 @@ function openLineHTML(a) {
   let html, acts = '';
   if (a.show) html = showDetailHTML(showById(a.show), 'inline');
   else if (a.entry) html = linked.map(e => entryBlockHTML(e, a.title) + axisBlockHTML(e)).join('');
-  else if (!isPlainLine(a)) html = annDetailHTML(a, true);
-  else if (!linked.length) html = lineActsHTML(a) + sinceHTML(a);
+  else if (a.birthday) { html = daysHTML(a); acts = '<button type="button" id="ann-edit">改出生日期</button>'; }
+  else if (!linked.length) html = flagsHTML(a) + lineActsHTML(a) + daysHTML(a);
   else {
-    html = linked.map(e => entryBlockHTML(e, annName(a))).join('') + sinceHTML(a);
+    html = flagsHTML(a) + linked.map(e => entryBlockHTML(e, annName(a))).join('') + daysHTML(a);
     acts = btn('data-lineedit', a.id, '编辑这一句') + btn('data-linedel', a.id, '删除这一句', ' class="del"');
   }
   return `<div class="tl-open" data-open="${a.id}">${html}<div class="tl-btns">${acts}${btn('data-lineshut', a.id, '收起 ↑')}</div></div>`;
@@ -1205,7 +1217,7 @@ async function removeLine(a) {
 // 展开写：这句话当标题，写完自动连回这一句
 const dayTime = day => day === todayKey() ? undefined : day + 'T21:00';
 function writeFrom(a) {
-  openEditor({ ...newEntry(dayTime(a.date)), title: annName(a), ...(bookOf(a) ? { notebookId: bookOf(a) } : {}) }, true, false, null, { anns: [a.id] });
+  openEditor({ ...newEntry(dayTime(a.date)), title: annName(a), notebookId: bookOf(a) }, true, false, null, { anns: [a.id] });
 }
 
 /* ----- 记一句：输入框在时间轴列表上（电脑在列表上面，手机固定在底部）。内容边打边存在本机 ----- */
@@ -1219,7 +1231,7 @@ function renderSay() {
   if (input.value !== state.say.text) input.value = state.say.text;
   input.setAttribute('style', (catInks().get(state.say.group) || '').replace(/^ style="|"$/g, ''));
   $('#say-date').value = sayDay();
-  const sb = $('#say-book'), book = nbById(state.say.book) || state.say.book === '' ? state.say.book : currentBook();
+  const sb = $('#say-book'), book = nbById(state.say.book) ? state.say.book : currentBook(sayDay());
   sb.hidden = state.notebooks.length < 2;
   sb.innerHTML = bookOptions(book);
   $('#say-cats').innerHTML = catPicksHTML(state.say.group, 'data-saycat');
@@ -1302,16 +1314,6 @@ function marksHTML(a, today) {
 const remindLabel = n => n === 0 ? '当天提醒' : `提前 ${n} 天提醒`;
 const entryTime = e => `${fmtFull(e.date.slice(0, 10))} ${e.date.slice(11, 16)}`;
 const entryLabel = e => (e.title || plainText(e.body).split('\n').find(l => l.trim()) || '没有文字的日记').slice(0, 80);
-// 关联的手记：点一下打开那篇的阅读页
-function annEntriesHTML(a) {
-  if (a.birthday) return '';
-  const linked = (a.entries || []).map(id => state.entries.find(e => e.id === id)).filter(Boolean).sort((x, y) => x.date.localeCompare(y.date));
-  if (!linked.length) return '';   // 没有关联手记就不显示这一块
-  return `<section class="d-entries">
-    <p class="d-label">关联手记</p>
-    ${linked.map(e => `<button type="button" class="d-entry" data-openentry="${e.id}"><span class="ann-sub">${entryTime(e)}</span><span class="td-title">${esc(entryLabel(e))}</span></button>`).join('')}
-  </section>`;
-}
 // 手记的内容：阅读页和时间轴右栏共用。pick：正文变成一句一句，点了就放到时间轴上
 function entryInner(e, h = 'h1') {
   const pick = state.pick === e.id, on = new Set(state.days.filter(a => (a.entries || []).includes(e.id)).map(a => a.src).filter(Boolean));
@@ -1342,53 +1344,42 @@ const entryBlockHTML = (e, line = '') => `<section class="d-note-full reader"><d
 const entryDetailHTML = e => `<article class="d-detail" aria-label="${ariaLabel(e)}">${entryBlockHTML(e)}${axisBlockHTML(e)}</article>`;
 // 一句话的详情：没有倒数日 / 纪念日这些标记的，先看内容和手记，天数和时间节点收起来
 const isPlainLine = a => !a.birthday && !a.countdown && !a.memorial && !a.life && a.repeat !== 'yearly';
-function sinceHTML(a) {
-  const today = todayKey(), i = dayInfo(a, today);
-  return i.mode === 'since' && i.days ? `<details class="d-days" ${state.dAllMarks ? 'open' : ''}><summary>已经 ${fmtN(i.days)} 天</summary>${gridHTML(a, i, today)}${marksHTML(a, today)}</details>` : '';
+// 倒数日、纪念日……：句子下面一行小字。普通的一句话没有
+function flagsHTML(a) {
+  if (isPlainLine(a)) return '';
+  const i = dayInfo(a), n = i.days === 0 ? '就是今天' : `${i.mode === 'since' ? '已经' : '还有'} <b>${fmtN(i.days)}</b> 天`;
+  return `<p class="d-flags">${n}${[a.countdown && '倒数日', a.memorial && '纪念日', a.life && '人生足迹', a.repeat === 'yearly' && '每年重复', a.remind != null && remindLabel(a.remind)].filter(Boolean).map(t => ' · ' + t).join('')}</p>`;
 }
-function lineDetailHTML(a) {
-  const linked = linkedEntries(a);
+// 天数、格子、时间节点：收在最下面，点开才看；生日没有别的内容，直接打开
+function daysHTML(a) {
+  const today = todayKey(), i = dayInfo(a, today), lines = [];
+  if (isPlainLine(a) && !(i.mode === 'since' && i.days)) return '';
+  if (!isPlainLine(a)) {
+    if (i.mode === 'since') {
+      const nx = marksOf(a, today).future[0];
+      if (nx) lines.push(`再 ${fmtN(dayDiff(today, nx.date))} 天，就满 ${nx.label.replace('纪念', '')}了`);
+      if (i.days >= 31) lines.push(`也就是 ${spanText(a.date, today)}`);
+      if (a.repeat === 'yearly') { const nx2 = nextYearly(a.date, addDays(today, 1)); lines.push(`下一次 ${fmtSmart(nx2.date)} · ${nthLabel(a, nx2.n)} · 还有 ${fmtN(dayDiff(today, nx2.date))} 天`); }
+    } else if (i.mode === 'next') {
+      lines.push(`${fmtFull(i.target)} · ${nthLabel(a, i.nth)}`);
+      lines.push(`从 ${fmtFull(a.date)} 起，已经 ${fmtN(i.since)} 天`);
+    } else if (i.days >= 31) lines.push(`也就是 ${spanText(today, a.date)}以后`);
+  }
+  return `<details class="d-days" ${state.dAllMarks || a.birthday ? 'open' : ''}><summary>${isPlainLine(a) ? `已经 ${fmtN(i.days)} 天` : '格子和时间节点'}</summary>${gridHTML(a, i, today)}
+    ${lines.length ? `<div class="d-lines">${lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : ''}${i.mode !== 'until' ? marksHTML(a, today) : ''}</details>`;
+}
+// 一件事的详情（v1.2 起倒数日、纪念日和普通的一句话是同一个样子）：句子 → 手记全文 → 天数
+function annDetailHTML(a) {
+  const linked = linkedEntries(a), book = nbById(bookOf(a));
   return `<article class="d-detail" aria-label="${esc(annName(a))}">
     ${isPhone() ? '<button type="button" class="btn ghost back-link" id="ann-back">← 返回</button>' : ''}
-    <p class="d-label">${fmtFull(a.date)}${bookOf(a) ? ' · ' + esc(nbById(bookOf(a)).name) : ''}</p>
-    <div class="d-head ln-head"><h3${catInks().get(dayGroupOf(a)) || ''}>${titleHTML(a)}</h3><button type="button" class="btn" id="ann-edit">编辑</button></div>
-    ${linked.length ? '' : lineActsHTML(a, false)}
+    <p class="d-label">${fmtFull(a.date)}${book ? ' · ' + esc(book.name) : ''}</p>
+    <div class="d-head ln-head">${a.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(a.emoji)}</span>` : ''}<h3${catInks().get(dayGroupOf(a)) || ''}>${titleHTML(a)}</h3><button type="button" class="btn" id="ann-edit">${a.birthday ? '改出生日期' : '编辑'}</button></div>
+    ${flagsHTML(a)}
+    ${linked.length || a.birthday ? '' : lineActsHTML(a, false)}
     ${a.note ? `<p class="d-note">${esc(a.note)}</p>` : ''}
     ${linked.map(e => entryBlockHTML(e, annName(a))).join('')}
-    ${sinceHTML(a)}
-  </article>`;
-}
-function annDetailHTML(a, inline = false) {
-  if (isPlainLine(a)) return lineDetailHTML(a);
-  const today = todayKey(), i = dayInfo(a, today);
-  const lines = [];
-  if (i.mode === 'since') {
-    const nx = marksOf(a, today).future[0];
-    if (nx) lines.push(`再 ${fmtN(dayDiff(today, nx.date))} 天，就满 ${nx.label.replace('纪念', '')}了`);
-    if (i.days >= 31) lines.push(`也就是 ${spanText(a.date, today)}`);
-    lines.push(`${fmtFull(a.date)} 起`);
-    if (a.repeat === 'yearly') { const nx2 = nextYearly(a.date, addDays(today, 1)); lines.push(`下一次 ${fmtSmart(nx2.date)} · ${nthLabel(a, nx2.n)} · 还有 ${fmtN(dayDiff(today, nx2.date))} 天`); }
-  } else if (i.mode === 'next') {
-    lines.push(`${fmtFull(i.target)} · ${nthLabel(a, i.nth)}`);
-    lines.push(`从 ${fmtFull(a.date)} 起，已经 ${fmtN(i.since)} 天`);
-  } else {
-    lines.push(fmtFull(a.date));
-    if (i.days >= 31) lines.push(`也就是 ${spanText(today, a.date)}以后`);
-  }
-  const tags = [a.group && '#' + dayGroupOf(a), a.countdown && '倒数日', a.memorial && '纪念日', a.life && '人生足迹', a.repeat === 'yearly' && '每年重复',
-    a.remind != null && remindLabel(a.remind)].filter(Boolean);
-  return `<article class="d-detail" aria-label="${esc(annName(a))}">
-    ${isPhone() && !inline ? '<button type="button" class="btn ghost back-link" id="ann-back">← 返回</button>' : ''}
-    ${gridHTML(a, i, today)}
-    <div class="d-head">${a.emoji ? `<span class="ann-emoji" aria-hidden="true">${esc(a.emoji)}</span>` : ''}<h3>${titleHTML(a)}</h3>
-      <button type="button" class="btn" id="ann-edit">${a.birthday ? '改出生日期' : '编辑'}</button></div>
-    ${tags.length ? `<p class="d-meta">${esc(tags.join(' · '))}</p>` : ''}
-    <div class="d-big"><span class="pre">${i.days === 0 ? '' : i.mode === 'since' ? '已经' : '还有'}</span>${numHTML(i)}</div>
-    <div class="d-lines">${lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>
-    ${a.note ? `<p class="d-note">${esc(a.note)}</p>` : ''}
-    ${inline ? linkedEntries(a).map(e => entryBlockHTML(e, annName(a))).join('') : annEntriesHTML(a)}
-    ${!a.birthday && !linkedEntries(a).length ? `<p class="lv-jump"><button type="button" class="slot-write" data-linewrite="${a.id}">写一篇手记 →</button></p>` : ''}
-    ${i.mode !== 'until' ? marksHTML(a, today) : ''}
+    ${daysHTML(a)}
   </article>`;
 }
 function renderDList() {
@@ -1831,10 +1822,13 @@ function renderAnnLinks() {
   const others = [...ed.sel].map(id => state.entries.find(e => e.id === id)).filter(e => e && e.date.slice(0, 10) !== ed.lkDay).sort(byDate);
   const row = e => `<label class="lk-row"><input type="checkbox" data-lkentry="${e.id}" ${ed.sel.has(e.id) ? 'checked' : ''}>
     <span class="ann-main"><span class="ann-sub">${entryTime(e)}</span><span class="lk-title">${esc(entryLabel(e))}</span></span></label>`;
-  box.innerHTML = `<label class="dialog-label" for="lk-day">关联手记</label>
+  // 平时用“写成手记”就好；这里是把以前写好的一篇连过来，所以收起来
+  const was = box.querySelector('details'), open = was && was.open;
+  box.innerHTML = `<details class="lk-more"${open ? ' open' : ''}><summary>${ed.sel.size ? `手记 · ${ed.sel.size} 篇（换一篇 / 取消）` : '连上一篇已经写好的手记'}</summary>
+    <label class="dialog-label" for="lk-day">哪一天的手记</label>
     <input type="date" id="lk-day" class="dialog-input" value="${ed.lkDay}">
     <div class="lk-list">${dayList.length ? dayList.map(row).join('') : '<p class="muted">这一天没有手记。</p>'}</div>
-    ${others.length ? `<p class="dialog-label lk-other">已关联的其他日子的手记</p><div class="lk-list">${others.map(row).join('')}</div>` : ''}`;
+    ${others.length ? `<p class="dialog-label lk-other">已关联的其他日子的手记</p><div class="lk-list">${others.map(row).join('')}</div>` : ''}</details>`;
 }
 
 /* ----- 提醒：到了提醒的日子，打开网站先看到 ----- */
@@ -2222,7 +2216,7 @@ function showDetailHTML(s, ctx) {
     ${Object.keys(SHOW_LISTS).filter(k => k !== 'tags').map(people).join('')}
     ${songs.length ? `<section class="lv-songs"><p class="d-label">歌单 · ${songs.length} 首</p><ol>${songs.map(x => `<li>${esc(x)}</li>`).join('')}</ol></section>` : ''}
     ${s.note ? `<p class="d-note">${esc(s.note)}</p>` : ''}
-    ${ctx === 'inline' ? linkedEntries(s).map(e => entryBlockHTML(e)).join('') : annEntriesHTML({ entries: s.entries })}
+    ${linkedEntries(s).map(e => entryBlockHTML(e, showName(s))).join('')}
     ${linkedEntries(s).length ? '' : `<p class="lv-jump"><button type="button" class="slot-write" data-showwrite="${s.id}">写这场的手记 →</button></p>`}
     ${ctx !== 'live' ? `<p class="lv-jump"><button type="button" class="slot-write" data-goshow="${s.id}">在“现场”里看 →</button></p>` : ''}
   </div></article>`;
@@ -4068,7 +4062,7 @@ document.addEventListener('click', async ev => {
   }
   if (t.matches('[data-showwrite]')) {
     const s = showById(t.dataset.showwrite);
-    if (s) openEditor({ ...newEntry(showDay(s) === todayKey() ? undefined : showDay(s) + 'T23:00'), title: '', ...(bookOf(s) ? { notebookId: bookOf(s) } : {}) }, true, false, null, { shows: [s.id] });
+    if (s) openEditor({ ...newEntry(showDay(s) === todayKey() ? undefined : showDay(s) + 'T23:00'), title: '', notebookId: bookOf(s) }, true, false, null, { shows: [s.id] });
     return;
   }
   // 手记在时间轴上：上色、挑句子

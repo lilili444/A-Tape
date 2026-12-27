@@ -50,7 +50,7 @@
 - **标签以正文为准**（v0.5 起）：正文里的 `#标签` 在保存时由 `tagsInText()` 识别，再由 `ensureTags()` 换成 `tags: [tagId]`。不要再做单独的标签输入。`loadAll()` 里的 `syncTags()` 负责旧数据迁移和保持一致。改名、删除标签要同时改正文（`oneTagRE`）。
   `source: 'apple-journal'` 的 319 篇是从苹果手记导入的（2026-11-22），只有日期没有时间，所以同一天从 12:00 起每篇加一分钟。
 - **时间轴的标签**（v0.20）：和手记不同，不写在句子里，在编辑页单独的“标签”框填，存成 `tags: [tagId]`；和手记共用 `tags` 这一套。输入框和现场的名字框是同一套代码（`tokenField()`，名字 `dtags`）。`title` 里的 # 只是普通文字。由 `titleHTML()` 显示成灰色小字。侧栏 `#sec-tags` 两个板块共用（`tagListHTML()` 按板块分别计数，选中的是 `state.tagSel` / `state.dtags`）。改名要改手记正文；删除还要从 `anniversaries` 的 `tags` 里去掉。
-- **日记本 = 阶段**（v1.1）：手记、`anniversaries`、`shows` 都有 `notebookId`（后两种可以没有）。算属于哪一本一律用 `bookOf()`：自己的为准，没有就跟着关联的手记。时间轴选中的是 `state.dbook`，手记的是 `state.notebook`。分类改成日记本是 `catToBook()`。
+- **日记本 = 阶段**（v1.1）：手记、`anniversaries`、`shows` 都有 `notebookId`（后两种的旧数据可能没有）。算属于哪一本一律用 `bookOf()`：自己的为准，没有就跟着关联的手记，再没有就看日期最近的手记在哪一本（`bookNear()`），所以**每一条都一定属于某一本**（v1.2，生日除外），界面上没有“不放进日记本”。时间轴选中的是 `state.dbook`，手记的是 `state.notebook`。分类改成日记本是 `catToBook()`。
 - 日记本：`{ id, name, order, createdAt }`；标签：`{ id, name, groupId?, order?, dayGroup?, createdAt }`（`dayGroup`：有这个标签的手记在时间轴上算哪一类；没有这个字段时按同名分类，`''` = 不上色）。
 - 设置 `meta` 里 `{ key: 'prefs', defaultNotebook, tagGroups: [{ id, name }], dayCats: [{ name, color }]（时间轴分类和颜色，v0.18；没有时用 `DAY_CATS`）, dayGroupOrder: [分类名]（旧，只用来排没有颜色的分类）, showCatOrder: [现场分类名], showTagOrder: [现场标签名] }`（`state.prefs`，用 `savePrefs()` 改）。
 - 时间轴上的日子（anniversary）：
