@@ -71,7 +71,7 @@ button { cursor: pointer; }
 }
 .mbar, .mpanel, .mscrim, .fab, .tabbar { display: none; }
 .mbar[hidden], .fab[hidden] { display: none !important; }
-.side.days-mode .sec:not(#sec-tags):not(#sec-backup):not(#sec-dviews):not(#sec-dcal):not(#sec-theme) { display: none; }
+.side.days-mode .sec:not(#sec-nb):not(#sec-tags):not(#sec-backup):not(#sec-dviews):not(#sec-dcal):not(#sec-theme) { display: none; }
 .side:not(.days-mode) #sec-dviews, .side:not(.days-mode) #sec-dcal { display: none; }
 
 /* 板块切换：手记 / 时间轴 / 现场 */
@@ -671,6 +671,16 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .tl-ev.free { font-size: 15px; color: var(--ink-soft); }
 .tl-ev[aria-current="true"] .tl-t { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
 @media (hover: hover) { .tl-ev:hover .tl-t { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; } }
+/* 看法：全部日子 / 三年 / 五年 */
+.tl-span { display: flex; gap: 18px; margin-top: 12px; }
+.tl-span button { border: 0; border-bottom: 1px solid transparent; background: none; padding: 6px 0; font-size: 15px; color: var(--ink-soft); }
+.tl-span button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.d-list .yrow { grid-template-columns: 56px 1fr; gap: 14px; }
+.d-list .y-label { text-align: left; }
+.d-list .y-label .y { font-size: 22px; }
+.d-list .daynav .hint { display: none; }
+.d-list .daynav input { max-width: 150px; }
+.slot-empty .slot-write { margin-left: 10px; }
 .tl-tools { display: flex; gap: 18px; margin: 4px 0 0; }
 .tl-acts { padding: 0 0 10px; font-family: var(--font-body); }
 .tl-btns { display: flex; flex-wrap: wrap; gap: 0 18px; }
@@ -705,7 +715,10 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .say form .btn { flex: none; }
 .say-more { padding-top: 6px; }
 .af-write { margin: 0 0 18px; }
-.say-foot { display: flex; align-items: center; gap: 18px; }
+.say-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
+.say-foot select { border: 0; background: none; padding: 6px 0; font-size: 16px; color: var(--ink-soft); }
+.say-foot input, .say-foot select { flex: 1 1 40%; min-width: 0; }   /* 日期、日记本一行，两个按钮一行 */
+.say-foot select[hidden] { display: none; }
 .say-foot input { border: 0; background: none; padding: 6px 0; font-size: 16px; color: var(--ink-soft); margin-right: auto; }
 .say-foot .link-btn { padding: 8px 0; }
 /* 手记在时间轴上 */
@@ -1006,7 +1019,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   .tl-tools .link-btn { padding: 8px 0; }
 
   /* 纪念日 */
-  .dbar { grid-template-columns: repeat(6, 1fr); }   /* 时间轴 今日 人生 日历 标签 设置 */
+  .dbar { grid-template-columns: repeat(7, 1fr); }   /* 时间轴 今日 人生 日历 日记本 标签 设置 */
   .today, .life, .d-split, .ecal-wrap { grid-template-columns: 1fr; gap: 0; }
   .ec-side { padding-top: 18px; }
   .ts-cell > .big-num { font-size: 24px; }
