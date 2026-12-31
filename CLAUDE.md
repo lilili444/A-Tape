@@ -97,7 +97,7 @@
 - 拖动排序用通用的 `data-sort-kind / data-sort-id / data-sort-zone`，松手后在 `onSortDone()` 里保存；手机上长按才开始拖。
 - **版本号和缓存**：版本号是 `v大.功能.修补`（规则见 `docs/开发记录.md`）。GitHub Pages 让浏览器缓存 10 分钟，所以**改了 `style.css`、`app.js` 或 `config.js`，就要升版本号：改 `app.js` 的 `APP_VERSION`，并把 `index.html` 里三处 `?v=` 改成同一个版本号**，否则会出现新页面配旧程序、页面全乱的情况（2026-11-22 发生过）。然后在开发记录里补一条这个版本改了什么。
 
-## 自动备份（私人仓库 `lilili444/A-Tape-backup`）
+## 自动备份（私人仓库 `lilili444/A-Backup`）
 
 - 每周一、周四 UTC 3:23，GitHub Actions 用 Supabase **Secret key**（只存在那个仓库的 Actions Secrets，名字 `SUPABASE_SECRET_KEY`）只读地备份：`records` 整张表 → `data/records.json`，`photos` / `media` 两个桶 → `files/photos/`、`files/media/`（只下载新增的，不删旧的）。
 - 恢复：那个仓库的 Actions → “制作恢复文件”，生成和网站“导出备份”同格式的 `.json`，在网站“导入备份”。
@@ -127,5 +127,5 @@
 - [x] 现场板块（v0.12）
 - [x] 现场：导入以前那个 app 的数据（27 场，2026-12-21；转换说明见开发记录 v0.12.1）
 - [ ] 时间轴：照片背景（参考第一款 app）、农历、提醒导出到苹果日历、搜索；导入旧倒数日 app 的数据（截图识别）
-- [x] 每周用 GitHub Actions 自动备份到私人仓库 `A-Tape-backup`（见上面“自动备份”）
+- [x] 每周用 GitHub Actions 自动备份到私人仓库 `A-Backup`（见上面“自动备份”）
 - [x] 项目名：一卷磁带（`<title>`、登录页 `<h1>`、备份文件名“一卷磁带备份-日期.json”）
