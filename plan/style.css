@@ -1,18 +1,13 @@
-/* B 面 · 视觉样式（手账风）
+/* 一本手账 · 视觉样式（白纸）
    想改颜色和字体，先改 :root 里的变量。 */
 :root {
-  --paper: #f1ede2;      /* 本子底色 */
-  --grid: #e3dccb;       /* 方格线 */
-  --sheet: #fffdf6;      /* 贴上去的纸 */
-  --ink: #2c2a26;        /* 正文 */
-  --ink-soft: #746d60;   /* 次要文字 */
-  --rule: #d9d1bf;       /* 细线 */
-  --accent: #2d3f66;     /* 蓝黑墨水：按钮、选中、忍住的次数 */
+  --paper: #ffffff;      /* 白纸 */
+  --ink: #1d1d1d;        /* 正文、按钮、选中、忍住的次数 */
+  --ink-soft: #6f6f6f;   /* 次要文字 */
+  --rule: #dedede;       /* 细线 */
   --scroll: #c0654a;     /* 刷手机的时间 */
-  --tape-a: #e7b9a5;     /* 和纸胶带 */
-  --tape-b: #b9c7a8;
-  --danger: #8a3b2e;
-  --shadow: 60, 50, 35;
+  --danger: #9b2226;
+  --shadow: 20, 20, 20;
   --font: "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", serif;
   color-scheme: light;
 }
@@ -20,13 +15,12 @@
 [hidden] { display: none !important; }
 body {
   margin: 0; min-height: 100vh; color: var(--ink); font: 17px/1.6 var(--font);
-  background: var(--paper) linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 22px 22px;
-  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background: var(--paper);
 }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 h1, h2, p { margin: 0; font-weight: 400; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .soft { color: var(--ink-soft); font-size: 14px; }
 .err { color: var(--danger); font-size: 14px; }
 
@@ -35,23 +29,18 @@ h1, h2, p { margin: 0; font-weight: 400; }
 .head h1 { font-size: 27px; line-height: 1.3; }
 .link { border: 0; background: none; padding: 8px 0; font-size: 14px; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 4px; }
 
-/* ---------- 贴在本子上的纸 + 胶带 ---------- */
-.card { position: relative; background: var(--sheet); padding: 34px 22px 22px; box-shadow: 0 1px 2px rgba(var(--shadow), .16), 0 8px 20px rgba(var(--shadow), .09); }
-.card::before {   /* 和纸胶带 */
-  content: ""; position: absolute; top: -13px; left: 50%; width: 112px; height: 27px; transform: translateX(-50%) rotate(-2deg);
-  background: repeating-linear-gradient(115deg, rgba(255, 255, 255, .38) 0 5px, transparent 5px 13px) var(--tape-b); opacity: .9;
-  clip-path: polygon(0 0, 3% 20%, 0 40%, 3% 60%, 0 80%, 3% 100%, 97% 100%, 100% 80%, 97% 60%, 100% 40%, 97% 20%, 100% 0);
-}
-.card.on::before { background-color: var(--tape-a); }
+/* ---------- 用笔画的框 ---------- */
+.card { padding: 24px 22px 22px; border: 1.5px solid var(--ink); border-radius: 16px 10px 18px 9px / 10px 17px 9px 15px; }
+.card.on { border-color: var(--scroll); }
 
 /* ---------- 现在 ---------- */
 .now label { display: block; font-size: 21px; }
 .now input { width: 100%; border: 0; border-bottom: 1.5px solid var(--rule); border-radius: 0; background: none; padding: 9px 2px; margin: 8px 0 20px; font-size: 18px; }
-.now input:focus { outline: 0; border-color: var(--accent); }
+.now input:focus { outline: 0; border-color: var(--ink); }
 .now input::placeholder { color: var(--ink-soft); opacity: .65; }
 .btns { display: flex; gap: 10px; }
-.btn { flex: 1; min-height: 48px; padding: 8px 12px; border: 1.5px solid var(--accent); background: none; color: var(--accent); border-radius: 13px 9px 14px 8px / 9px 14px 8px 13px; }
-.btn.main { background: var(--accent); color: var(--sheet); }
+.btn { flex: 1; min-height: 48px; padding: 8px 12px; border: 1.5px solid var(--ink); background: none; color: var(--ink); border-radius: 13px 9px 14px 8px / 9px 14px 8px 13px; }
+.btn.main { background: var(--ink); color: var(--paper); }
 .btn.danger { border-color: var(--danger); color: var(--danger); }
 .btn:disabled { opacity: .5; cursor: wait; }
 .clock { font-size: 62px; line-height: 1.15; color: var(--scroll); font-variant-numeric: tabular-nums; margin: 2px 0 4px; }
@@ -70,13 +59,13 @@ h1, h2, p { margin: 0; font-weight: 400; }
 .col .plot { width: 100%; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1.5px solid var(--rule); }
 .col i { display: block; width: 22px; border-radius: 4px 4px 0 0; background: var(--scroll); }
 .col .name { margin-top: 5px; width: 30px; height: 30px; line-height: 30px; border-radius: 50%; }
-.col[aria-pressed="true"] .name { background: var(--accent); color: var(--sheet); }
-.col .held { height: 22px; line-height: 22px; font-size: 13px; color: var(--accent); }
+.col[aria-pressed="true"] .name { background: var(--ink); color: var(--paper); }
+.col .held { height: 22px; line-height: 22px; font-size: 13px; color: var(--ink); }
 
 /* ---------- 一天 ---------- */
 .sums { display: flex; gap: 34px; margin: 8px 0 14px; }
 .sums b { display: block; font-size: 27px; line-height: 1.3; font-weight: 400; }
-.strip { position: relative; height: 24px; background: var(--sheet); border: 1px solid var(--rule); overflow: hidden; }
+.strip { position: relative; height: 24px; background: var(--paper); border: 1px solid var(--rule); overflow: hidden; }
 .strip i { position: absolute; top: 0; bottom: 0; min-width: 2px; background: var(--scroll); }
 .hours { position: relative; height: 19px; font-size: 12px; color: var(--ink-soft); }
 .hours span { position: absolute; transform: translateX(-50%); }
@@ -86,7 +75,7 @@ h1, h2, p { margin: 0; font-weight: 400; }
 .list button { width: 100%; min-height: 52px; padding: 9px 2px; display: grid; grid-template-columns: 104px 1fr auto; gap: 10px; align-items: baseline; text-align: left; border: 0; border-bottom: 1px dashed var(--rule); background: none; }
 .list .t { font-size: 14px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .list .what { overflow-wrap: anywhere; }
-.list .stamp { font-size: 13px; line-height: 1.5; padding: 0 7px; color: var(--accent); border: 1.5px solid var(--accent); border-radius: 5px; transform: rotate(-4deg); }
+.list .stamp { font-size: 13px; line-height: 1.5; padding: 0 7px; color: var(--ink); border: 1.5px solid var(--ink); border-radius: 5px; transform: rotate(-4deg); }
 .empty { padding: 16px 0; color: var(--ink-soft); }
 .foot { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-soft); }
 .foot a { color: inherit; text-underline-offset: 4px; }
@@ -96,7 +85,7 @@ h1, h2, p { margin: 0; font-weight: 400; }
 .login { width: min(340px, 100%); display: grid; gap: 14px; text-align: left; }
 .login label, .form label { display: grid; font-size: 14px; color: var(--ink-soft); }
 .login input, .form input { width: 100%; min-width: 0; min-height: 42px; border: 0; border-bottom: 1.5px solid var(--rule); border-radius: 0; background: none; color: var(--ink); font-size: 17px; }
-dialog { width: min(480px, calc(100% - 28px)); max-height: calc(100dvh - 40px); overflow-y: auto; border: 0; padding: 24px 22px; background: var(--sheet); color: var(--ink); box-shadow: 0 14px 44px rgba(var(--shadow), .3); }
+dialog { width: min(480px, calc(100% - 28px)); max-height: calc(100dvh - 40px); overflow-y: auto; border: 0; padding: 24px 22px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 44px rgba(var(--shadow), .3); }
 dialog::backdrop { background: rgba(var(--shadow), .38); }
 dialog h2 { font-size: 21px; margin-bottom: 14px; }
 .form { display: grid; gap: 16px; }
@@ -107,5 +96,5 @@ dialog h2 { font-size: 21px; margin-bottom: 14px; }
 .copy small { display: block; color: var(--ink-soft); font-size: 13px; }
 .copy code { font-size: 13px; overflow-wrap: anywhere; }
 .copy button { border: 1px solid var(--rule); background: none; border-radius: 8px; min-height: 40px; padding: 0 12px; font-size: 14px; }
-.toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); background: var(--ink); color: var(--sheet); padding: 9px 16px; border-radius: 9px; font-size: 15px; z-index: 5; }
+.toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); background: var(--ink); color: var(--paper); padding: 9px 16px; border-radius: 9px; font-size: 15px; z-index: 5; }
 @media (max-width: 380px) { .clock { font-size: 52px; } .list button { grid-template-columns: 92px 1fr auto; } }

@@ -34,14 +34,6 @@
 | `README.md` | 给 Lili 看的说明书。功能有变化时同步更新 |
 | `docs/开发记录.md` | 选型理由、版本历史、踩过的坑 |
 
-## B 面（规划，`plan/` 文件夹，v0.1.0）
-
-和一卷磁带**分开的小应用**（网址 `/A-Tape/plan/`，暂名“B 面”，手账风），Lili 先试用，不一定会一直用。只共用 `config.js` 和登录账号，**不要让两边的代码互相依赖**；版本号也各算各的（`plan/app.js` 的 `APP_VERSION` + `plan/index.html` 里的 `?v=`）。
-- 第一版只有**拖延计时**：刷手机之前手动点一下。**一定要手动，不要做成打开 app 自动计时**（Lili 定的：点那一下就是用来拦住自己的）。以后再做：专注计时、年 / 月 / 周 / 日目标和进度条、习惯打卡（和目标联动）。
-- 数据在单独的表 `plan_records`（`supabase/plan.sql`，结构同 `records`），`store: 'sessions'`，格式写在 `plan/app.js` 开头。没有放进日记的导出备份，也还没有放进 `A-Tape-backup`。
-- iPhone 快捷指令拿口令调用数据库函数 `plan_timer`（status / start / stop / skip）；口令由 `plan_new_token` 生成，数据库只存哈希。不要把口令写进仓库，也不要给这个函数加读取内容的功能。
-- 预览：`/plan/?mock`，加 `&running` 是正在计时的样子。
-
 ## 数据
 
 - Supabase `records` 表：`(user_id, store, id, data jsonb, updated_at)`，主键 `(user_id, store, id)`。`store` 取值：`entries` / `tags` / `notebooks` / `meta` / `anniversaries`（时间轴上的日子）/ `shows`（现场的演出，v0.12）。**新增 store 要改 `schema.sql` 里的 `records_store_check`，并提醒 Lili 重新运行**，否则存不进去。RLS 只允许本人；`authenticated` 角色有表权限（新项目不会自动授权，已写进 schema.sql）。

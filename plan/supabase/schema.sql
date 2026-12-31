@@ -1,8 +1,8 @@
 -- ============================================================
--- 规划（plan/ 文件夹里的小应用）· Supabase 数据库设置
+-- 一本手账 · Supabase 数据库设置（和一卷磁带用同一个 Supabase 项目）
 -- 用法：Supabase 后台 → SQL Editor → New query → 粘贴全部内容 → Run
 -- 可以重复运行，不会删掉已有数据。不会碰一卷磁带的 records 表。
--- 以后不想要规划了：最下面有整个删掉的写法。
+-- 以后不想要手账了：最下面有整个删掉的写法。
 -- ============================================================
 
 -- 1. 数据表：写法和 records 一样，每条一行，内容是 JSON ----------
@@ -109,6 +109,6 @@ grant execute on function public.plan_timer(text, text, text) to anon, authentic
 notify pgrst, 'reload schema';
 
 -- ------------------------------------------------------------
--- 整个删掉规划（数据也会一起删掉，日记不受影响）：去掉每行开头的 -- 再运行
+-- 整个删掉手账（数据也会一起删掉，日记不受影响）：去掉每行开头的 -- 再运行
 -- drop function if exists public.plan_timer(text, text, text), public.plan_new_token();
 -- drop table if exists public.plan_records, public.plan_tokens;

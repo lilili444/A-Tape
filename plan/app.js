@@ -1,11 +1,11 @@
 /* ============================================================
-   B 面（规划）· 程序逻辑。第一版：拖延计时
+   一本手账 · 程序逻辑。第一版：拖延计时
    ------------------------------------------------------------
-   Store：唯一和 Supabase 打交道的地方（plan_records 表，见 supabase/plan.sql）。
+   Store：唯一和 Supabase 打交道的地方（plan_records 表，见 supabase/schema.sql）。
    一条计时：{ id, kind: 'scroll' 刷了 | 'skip' 忍住了, task 本来要做什么,
               start, end（null = 正在计时；skip 的 start 和 end 一样）, createdAt, updatedAt }
    时间存 UTC，显示时换成这台设备的当地时间。计时只看开始和结束的时间点，网页关掉也不影响。
-   和一卷磁带在同一个域名下：localStorage 如果要用，名字一律以 plan: 开头。
+   和一卷磁带在同一个域名下：localStorage 如果要用，名字一律以 techo: 开头，免得撞名。
    ============================================================ */
 const APP_VERSION = '0.1.0';   // 和 index.html 里的 ?v= 保持一致
 
@@ -61,7 +61,7 @@ function toast(text) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
 }
 function errText(e) {
-  if (e && /^(PGRST205|PGRST202|42P01)$/.test(e.code)) return '数据库还没设置好：请在 Supabase 的 SQL Editor 里运行 supabase/plan.sql。';
+  if (e && /^(PGRST205|PGRST202|42P01)$/.test(e.code)) return '数据库还没设置好：请在 Supabase 的 SQL Editor 里运行 supabase/schema.sql。';
   if (/fetch|network|load failed/i.test(e && e.message)) return '网络不通，没有存上。';
   return '出错了：' + ((e && e.message) || '不知道原因');
 }

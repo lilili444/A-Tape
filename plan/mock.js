@@ -1,4 +1,4 @@
-/* 本地预览用的假数据：打开 plan/?mock 时加载，不连 Supabase，刷新就恢复原样。加 &running 是正在计时的样子 */
+/* 本地预览用的假数据：打开 网址/?mock 时加载，不连 Supabase，刷新就恢复原样。加 &running 是正在计时的样子 */
 (function () {
   const db = new Map(), now = new Date();
   const add = (days, h, m, mins, task) => {
