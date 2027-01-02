@@ -87,7 +87,7 @@ const todayKey = () => dayKey(new Date());
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MONTH_CN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 // 版本号：和 index.html 里三处 ?v= 保持一致。规则见 docs/开发记录.md
-const APP_VERSION = '1.2.3';
+const APP_VERSION = '1.2.4';
 const VIEWS = [
   { id: 'timeline', label: '时间线' },
   { id: 'y3', label: '三年日记', years: 3, name: '三年' },
@@ -505,12 +505,10 @@ function renderCalendar() {
   $('#mini-cal').innerHTML = `<div class="cal-head"><button type="button" data-cal="-1" aria-label="上个月">‹</button><span>${y} · ${MONTH_CN[m - 1]}</span><button type="button" data-cal="1" aria-label="下个月">›</button></div><div class="cal-grid">${cells}</div><button type="button" class="link-btn cal-emoji-toggle" id="cal-emoji">${state.calEmoji ? '隐藏' : '显示'} emoji</button>`;
 }
 
-const annTagIds = a => annTags(a).map(t => t.id);
 // 标签列表：editing = false 是侧栏（可以搜索、分组可以收起），true 是“编辑标签”窗口（可以拖动、点了改名）
 function tagListHTML(editing) {
   const days = !editing && state.section === 'days', sel = days ? state.dtags : state.tagSel;   // 手记和时间轴共用一套标签，各数各的、各选各的
   const counts = days ? axisTagCounts() : tagCounts();
-  if (editing) state.days.forEach(a => annTagIds(a).forEach(id => counts.set(id, (counts.get(id) || 0) + 1)));
   const tags = sortedTags();
   if (!tags.length) return '<li><p class="muted">在正文里写 #标签，就会出现在这里。</p></li>';
   const q = editing ? '' : state.tagQuery.trim().toLowerCase();
@@ -913,7 +911,7 @@ const firstGrapheme = s => {
    remind：提前几天提醒（null = 不提醒）；remindSeen：已经看过哪一次的提醒（那一次的日期）；
    entries：关联的手记 id。 */
 function normalizeAnn(raw) {
-  const a = { emoji: '', group: '', repeat: 'none', countMode: 'next', life: false, note: '', remind: null, remindSeen: '', entries: [], ...raw };   // tags 不在这里补：没有这个字段 = 还没整理过，见 titleTagsToField()
+  const a = { emoji: '', group: '', repeat: 'none', countMode: 'next', life: false, note: '', remind: null, remindSeen: '', entries: [], ...raw };
   const future = a.date > todayKey();
   if (typeof a.countdown !== 'boolean') a.countdown = a.repeat === 'yearly' ? a.countMode !== 'since' : future;
   if (typeof a.memorial !== 'boolean') a.memorial = a.repeat === 'yearly' ? a.countMode === 'since' : !future;
@@ -928,14 +926,13 @@ function birthdayItem() {
 const allDays = () => { const b = birthdayItem(); return [...(b ? [b] : []), ...state.days, ...state.shows.filter(attended).map(showItem)]; };
 const annById = id => allDays().find(a => a.id === id);
 // 名称可以有好几行；只能放一行的地方用第一行
-// v0.19 的标签写在句子里（#标签），v0.20 起单独存在 tags 里。下面两行只用来整理旧数据，和去掉从手记里挑来的句子末尾的标签
+// 从手记里挑一句放到时间轴时，去掉句子末尾的 #标签
 const TAIL_TAGS = new RegExp(`(?:\\s*(?<![A-Za-z0-9_&#/])#${TAG_CHARS}+)+\\s*$`);
 function splitTitle(title) {
   const m = (title || '').match(TAIL_TAGS);
   return m && m.index && tagsInText(m[0]).length ? [title.slice(0, m.index).trimEnd(), m[0].trim()] : [title || '', ''];
 }
-const annTags = a => a.show ? [] : (a.tags || []).map(tagById).filter(Boolean);   // 演出的标签是另一套（文字），不算
-const titleHTML = a => { const tags = annTags(a); return `<span class="tl-t">${esc(a.title)}</span>${tags.length ? `<span class="tl-tags"> ${tags.map(t => '#' + esc(t.name)).join(' ')}</span>` : ''}`; };
+const titleHTML = a => `<span class="tl-t">${esc(a.title)}</span>`;
 const annName = a => (a.title || '').split('\n').find(x => x.trim()) || '';
 /* ----- 分类和颜色（v0.18）-----
    存在 prefs.dayCats：[{ name, color }]，顺序就是显示顺序；没改过时用下面这一套（Lili 以前写时间轴用的 17 类）。
@@ -1098,10 +1095,10 @@ const bookOf = a => {
 const currentBook = (day = todayKey()) => state.section === 'days' && nbById(state.dbook) ? state.dbook : day < todayKey() ? bookNear(day) : defaultNotebookId();
 const bookOptions = cur => sortedNotebooks().map(n => `<option value="${n.id}"${n.id === cur ? ' selected' : ''}>${esc(n.name)}</option>`).join('');
 const bookField = (id, a) => `<label class="dialog-label" for="${id}">日记本（哪个阶段）</label><select id="${id}" class="dialog-input">${bookOptions(bookOf(a))}</select>`;
-// 时间轴上每一条有哪些标签：自己写的 + 展开的手记里的。返回 条目 → [tagId]
+// 时间轴上每一条有哪些标签：只看展开的手记里的。短句自己没有标签（v1.2.4；以前打过的还在 tags 里，不显示也不删）。返回 条目 → [tagId]
 function axisTagger() {
   const byId = new Map(state.entries.map(e => [e.id, e]));
-  return a => [...new Set([...(a.entry ? [] : annTagIds(a)), ...(a.entries || []).flatMap(id => (byId.get(id) || { tags: [] }).tags)])];
+  return a => [...new Set([...(a.entries || []).flatMap(id => (byId.get(id) || { tags: [] }).tags)])];
 }
 function axisTagCounts() {
   const of = axisTagger(), n = new Map();
@@ -1697,8 +1694,7 @@ function openAnnEditor(a, isNew) {
   if (a.show) return openShowEditor(showById(a.show), false);
   closeMPanel();
   const sel = new Set((a.entries || []).filter(id => state.entries.some(e => e.id === id)));
-  state.dEditing = { kind: 'ann', a: { ...a, group: dayGroupOf(a), notebookId: bookOf(a), entries: [...sel] }, isNew, flagsTouched: !isNew, sel, lkDay: a.date, lkDayTouched: false,
-    lists: { dtags: annTags(a).map(t => t.name) }, tags0: annTags(a).map(t => t.name).join(' ') };
+  state.dEditing = { kind: 'ann', a: { ...a, group: dayGroupOf(a), notebookId: bookOf(a), entries: [...sel] }, isNew, flagsTouched: !isNew, sel, lkDay: a.date, lkDayTouched: false };
   $('#editor').innerHTML = `<div class="dialog ann-form" role="dialog" aria-modal="true" aria-label="${isNew ? '记一个日子' : '编辑日子'}">
     <div class="af-top">
       <label class="sr-only" for="af-emoji">图标</label>
@@ -1713,7 +1709,6 @@ function openAnnEditor(a, isNew) {
     <input id="af-group" class="dialog-input" list="af-groups" value="${esc(dayGroupOf(a))}" placeholder="比如：英国、攀岩、DDL" autocomplete="off">
     <datalist id="af-groups">${dayGroups().map(g => `<option value="${esc(g)}">`).join('')}</datalist>
     <div id="af-cats">${catPicksHTML(dayGroupOf(a), 'data-afcat')}</div>
-    ${tokenField('dtags', '标签')}
     ${bookField('af-book', a)}
     <label class="af-check"><input type="checkbox" id="af-repeat" ${a.repeat === 'yearly' ? 'checked' : ''}> 每年重复</label>
     <div class="af-flags" role="group" aria-label="标记">
@@ -1742,7 +1737,6 @@ function fitAnnTitle() {
   ta.style.height = ta.scrollHeight + 'px';
 }
 function readAnnForm() {
-  finishTokenEdit();   // 正在改的标签也算上
   const r = $('#af-remind').value;
   return {
     ...state.dEditing.a,
@@ -1759,15 +1753,6 @@ function readAnnForm() {
     entries: [...state.dEditing.sel],
   };
 }
-// 标签框里的名字，打了还没按回车的也算
-function annTagNames() {
-  const ed = state.dEditing, keep = ed.lists.dtags;
-  ed.lists.dtags = [...keep];
-  addTokens('dtags', $('#tk-in-dtags').value);
-  const names = ed.lists.dtags;
-  ed.lists.dtags = keep;
-  return names;
-}
 function annDirty() {
   const ed = state.dEditing;
   if (!ed) return false;
@@ -1775,7 +1760,6 @@ function annDirty() {
   if (ed.kind !== 'ann') return false;
   const now = readAnnForm();
   return ['emoji', 'title', 'date', 'group', 'notebookId', 'repeat', 'countdown', 'memorial', 'life', 'remind'].some(k => now[k] !== ed.a[k])
-    || annTagNames().join(' ') !== ed.tags0
     || now.entries.length !== ed.a.entries.length || now.entries.some(id => !ed.a.entries.includes(id));
 }
 function closeAnnEditor() {
@@ -1789,12 +1773,12 @@ async function cancelAnnEditor() {
 async function saveAnn() {
   const ed = state.dEditing;
   if (!ed) return;
-  const a = readAnnForm(), names = annTagNames();
+  const a = readAnnForm();
   if (!a.title.trim()) { toast('写点内容吧'); $('#af-title').focus(); return; }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(a.date)) { toast('请选一个日期'); $('#af-date').focus(); return; }
   a.updatedAt = new Date().toISOString();
   $('#af-save').disabled = true;
-  try { a.tags = await ensureTags(names); await Store.put('anniversaries', a); }
+  try { await Store.put('anniversaries', a); }
   catch (err) {
     $('#af-save').disabled = false;
     toast('没能保存，可能是网络断了。内容还在，联网后再点“保存”。', 6000);
@@ -2443,15 +2427,7 @@ const tokenField = (k, label) => `<div class="tk-wrap"><label class="dialog-labe
       <div class="tk-box" id="tk-${k}" data-sort-zone="tk-${k}" data-zone-id="">${tokensHTML(k)}</div><div class="tk-sug" id="tks-${k}" role="group" aria-label="以前填过的" hidden></div></div>`;
 // 阵容、嘉宾等：一个个名字，回车或顿号、逗号分开；打字时提示以前填过的
 const TK_SPLIT = /[、,，;；\n]/;
-// 时间轴的标签（dtags）和手记共用一套，手记里要能写成 #标签，所以名字里不能有空格和标点：遇到就分成两个，纯数字不算
-const TAG_SPLIT = new RegExp(`[${TAG_STOP}]`);
-const tkSplit = k => k === 'dtags' ? TAG_SPLIT : TK_SPLIT;
-const tkNames = (k, text) => text.split(tkSplit(k)).map(v => v.trim().replace(/^#/, '')).filter(v => v && !(k === 'dtags' && isNumberTag(v)));
-function tkPool(k) {
-  if (k !== 'dtags') return showPool(k);
-  const n = axisTagCounts(), m = tagCounts(), used = t => (n.get(t.id) || 0) + (m.get(t.id) || 0);
-  return [...state.tags].sort((a, b) => used(b) - used(a)).map(t => t.name);
-}
+const tkNames = text => text.split(TK_SPLIT).map(v => v.trim().replace(/^#/, '')).filter(Boolean);
 // 点名字改字，按住拖动排序（手机长按）
 const tokenHTML = (k, v) => `<span class="tk" data-sort-kind="tk-${k}" data-sort-id="${esc(v)}"><button type="button" class="tk-name" data-tkedit="${k}" title="点一下改字；按住拖动排序">${esc(v)}</button><button type="button" data-tkrm="${k}" aria-label="去掉 ${esc(v)}">×</button></span>`;
 const tokenIndex = el => [...el.parentElement.querySelectorAll(':scope > .tk')].indexOf(el);
@@ -2473,7 +2449,7 @@ function finishTokenEdit(keep = true) {
   if (!te) return;
   ed.tkEdit = null;                       // 先清掉：移走输入框时会再触发一次 focusout
   const { k, tk, input, old } = te, list = ed.lists[k], i = tokenIndex(tk);
-  const names = keep ? tkNames(k, input.value) : [old];
+  const names = keep ? tkNames(input.value) : [old];
   const fresh = names.filter((v, n) => names.findIndex(x => x.toLowerCase() === v.toLowerCase()) === n
     && !list.some((x, j) => j !== i && x.toLowerCase() === v.toLowerCase()));
   if (names.length && !fresh.length) { toast('已经有这个名字了'); fresh.push(old); }
@@ -2492,8 +2468,8 @@ function renderTokens(k, focus) {
   if (focus) $('#tk-in-' + k).focus();
 }
 function addTokens(k, text) {
-  const list = state.dEditing.lists[k], pool = tkPool(k);
-  for (const v of tkNames(k, text)) {
+  const list = state.dEditing.lists[k], pool = showPool(k);
+  for (const v of tkNames(text)) {
     if (list.some(x => x.toLowerCase() === v.toLowerCase())) continue;
     list.push(pool.find(x => x.toLowerCase() === v.toLowerCase()) || v);   // 只是大小写不同：用以前的写法
   }
@@ -2501,7 +2477,7 @@ function addTokens(k, text) {
 function tokenSuggest(input) {
   const k = input.dataset.tk, q = input.value.trim().toLowerCase(), box = $('#tks-' + k);
   const have = state.dEditing.lists[k].map(x => x.toLowerCase());
-  const list = q || k === 'dtags' ? tkPool(k).filter(v => v.toLowerCase().includes(q) && !have.includes(v.toLowerCase())).slice(0, 8) : [];
+  const list = q ? showPool(k).filter(v => v.toLowerCase().includes(q) && !have.includes(v.toLowerCase())).slice(0, 8) : [];
   box.hidden = !list.length;
   box.innerHTML = list.map(v => `<button type="button" data-tkadd="${k}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
 }
@@ -3572,11 +3548,10 @@ async function deleteNotebook(id) {
 function tagDialog(tag) {
   if (!tag) return;
   const n = state.entries.filter(e => e.tags.includes(tag.id)).length;
-  const nDay = state.days.filter(a => annTagIds(a).includes(tag.id)).length;
   const curCat = noteGroup({ tags: [tag.id] });
   const box = $('#confirm');
   box.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="tg-msg">
-    <p id="tg-msg">标签 <span class="htag">#${esc(tag.name)}</span>，用在 ${n} 篇手记${nDay ? `、时间轴上的 ${nDay} 句话` : ''}里。</p>
+    <p id="tg-msg">标签 <span class="htag">#${esc(tag.name)}</span>，用在 ${n} 篇手记里。</p>
     <label class="dialog-label" for="tg-name">改名</label>
     <input id="tg-name" class="dialog-input" value="${esc(tag.name)}" autocomplete="off">
     ${tagGroups().length ? `<label class="dialog-label" for="tg-group">分组</label>
@@ -3632,7 +3607,7 @@ async function deleteTag(tag) {
     ...e, tags: e.tags.filter(x => x !== tag.id),
     body: e.body.replace(re, (m, before) => before + m.slice(before.length + 1)),
   }));
-  const days = state.days.filter(a => annTagIds(a).includes(tag.id)).map(a => ({ ...a, tags: a.tags.filter(x => x !== tag.id) }));
+  const days = state.days.filter(a => (a.tags || []).includes(tag.id)).map(a => ({ ...a, tags: a.tags.filter(x => x !== tag.id) }));
   try {
     await Store.putMany('entries', touched);
     await Store.putMany('anniversaries', days);
@@ -3830,25 +3805,8 @@ async function loadAll() {
   // 现场：旧数据缺的字段补上默认值
   state.shows = (await Store.all('shows')).map(normalizeShow);
   try {
-    await titleTagsToField();
     await notesToEntries();
-  } catch (err) { console.warn('时间轴的旧标签 / 备注没能整理，下次打开会再试', err); }
-}
-
-/* v0.20：标签从句子里挪到单独的 tags（存标签 id）。只处理还没有 tags 这个字段、而且句子里有 #标签 的：
-   写在最后的直接拿走，写在句子中间的去掉 #、留下文字。整理过就有 tags 了，之后句子里再写 # 只是普通文字。 */
-async function titleTagsToField() {
-  const days = [];
-  for (const a of state.days) {
-    if (a.tags) continue;
-    const names = tagsInText(a.title);
-    if (!names.length) { a.tags = []; continue; }
-    const tags = await ensureTags(names), main = splitTitle(a.title)[0];
-    days.push({ ...a, tags, title: names.reduce((t, n) => t.replace(oneTagRE(n), (m, before) => before + m.slice(before.length + 1)), main) });
-  }
-  if (!days.length) return;
-  await Store.putMany('anniversaries', days);
-  days.forEach(a => { state.days[state.days.findIndex(x => x.id === a.id)] = a; });
+  } catch (err) { console.warn('时间轴的旧备注没能整理，下次打开会再试', err); }
 }
 
 /* v0.19：时间轴不再有备注，以前写的备注每条变成一篇手记（标题 = 那件事，正文 = 备注），关联回那件事。
@@ -4356,8 +4314,8 @@ document.addEventListener('input', ev => {
   if (t.matches('.tk-edit')) { t.style.width = tokenWidth(t.value); return; }
   if (t.matches('[data-tk]') && state.dEditing) {   // 阵容等：打了顿号、逗号就分成一个个名字
     const k = t.dataset.tk;
-    if (!ev.isComposing && tkSplit(k).test(t.value)) {
-      const parts = t.value.split(tkSplit(k)), rest = parts.pop();
+    if (!ev.isComposing && TK_SPLIT.test(t.value)) {
+      const parts = t.value.split(TK_SPLIT), rest = parts.pop();
       addTokens(k, parts.join('、'));
       renderTokens(k, true);
       const inp = $('#tk-in-' + k); inp.value = rest.trimStart(); tokenSuggest(inp);
@@ -4424,7 +4382,6 @@ document.addEventListener('focusout', ev => {
   if (ev.target.id === 'new-nb') setTimeout(() => finishAddingNotebook(true), 0);
   if (ev.target.dataset && ev.target.dataset.tk) { const box = $('#tks-' + ev.target.dataset.tk); setTimeout(() => { if (box && !(document.activeElement && document.activeElement.dataset.tk === ev.target.dataset.tk)) box.hidden = true; }, 150); }
 });
-document.addEventListener('focusin', ev => { if (ev.target.id === 'tk-in-dtags') tokenSuggest(ev.target); });
 
 document.addEventListener('keydown', ev => {
   if (!$('#login').hidden || !$('#loading').hidden) return;
